@@ -22,7 +22,8 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 
 ```
 .
-├── app/streamlit_app.py     # Interfaz web (3 pestañas)
+├── .streamlit/config.toml   # Tema claro de la app
+├── app/streamlit_app.py     # Interfaz web (4 vistas en panel lateral)
 ├── src/
 │   ├── data_prep.py         # Descarga, limpieza, partición por paciente, características
 │   ├── train.py             # Entrenamiento, umbral F2 y guardado de artefactos
@@ -30,7 +31,9 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 ├── models/                  # Artefactos generados por train.py
 ├── data/                    # data/raw (dataset descargado) y ejemplo_lote.csv
 ├── requirements.txt
-├── run.bat / run.sh         # Lanzadores de un clic
+├── iniciar_proyecto.bat     # Todo en uno (Windows): instala, entrena si falta y abre la app
+├── reentrenar_modelo.bat    # Regenera modelo y métricas (Windows)
+├── run.sh                   # Equivalente para Linux / macOS
 └── *.ipynb                  # Notebooks originales de estudio
 ```
 
@@ -40,18 +43,18 @@ Requisitos: **Python 3.10 o superior** e internet (solo la primera vez, para des
 
 ### Opción A: un clic
 
-- **Windows:** doble clic en `run.bat`.
+- **Windows:** basta con hacer doble clic en **`iniciar_proyecto.bat`**. Para regenerar el modelo y las métricas: `reentrenar_modelo.bat`.
 - **Linux / macOS:** `./run.sh`
 
-El lanzador crea el entorno virtual, instala dependencias, entrena el modelo si aún no existe y abre la app.
+El lanzador verifica Python 3.10+, crea el entorno virtual `venv`, instala dependencias, entrena el modelo si aún no existe (descarga el dataset) y abre la app. Si Python no está instalado, indica cómo instalarlo (marcando "Add Python to PATH").
 
 ### Opción B: manual
 
 ```bash
 # 1. Entorno virtual
-python -m venv .venv
-.venv\Scripts\activate          # Windows
-# source .venv/bin/activate     # Linux / macOS
+python -m venv venv
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # Linux / macOS
 
 # 2. Dependencias
 pip install -r requirements.txt
@@ -67,21 +70,27 @@ El entrenamiento tarda ~1 minuto y es determinista.
 
 ## La aplicación
 
-1. **Evaluación Clínica Individual:** formulario con los datos al alta → probabilidad, nivel de riesgo y
-   las variables que más influyeron (valores de Shapley de XGBoost).
-2. **Predicción por Lotes:** sube un CSV (`data/ejemplo_lote.csv` sirve de plantilla o el `diabetic_data.csv` original),
-   calcula el riesgo de todos y descarga los resultados.
-3. **Métricas y Gestión del Proyecto:** matriz de confusión interactiva según el umbral, curva Precision-Recall,
-   comparación contra el `DummyClassifier`, **importancia global de variables**, **auditoría de equidad** por raza y edad,
-   y resumen de decisiones y limitaciones.
+Tema claro (`.streamlit/config.toml`) y navegación en el panel lateral con 4 vistas:
 
-**Niveles de riesgo** (según el umbral optimizado *u*): **Alto** ≥ *u* · **Medio** entre *u*/2 y *u* · **Bajo** < *u*/2.
+1. **Inicio:** propósito del sistema, 3 indicadores clave (Recall, umbral, cohorte) y guía rápida.
+2. **Evaluación Individual:** las 6 variables de mayor impacto a la vista y el resto en un panel desplegable →
+   probabilidad, nivel de riesgo con recomendación y las variables que más influyeron (valores de Shapley de XGBoost).
+3. **Predicción por Lotes:** sube un CSV (`data/ejemplo_lote.csv` sirve de plantilla o el `diabetic_data.csv` original),
+   resumen en 3 tarjetas, tabla priorizada y descarga de resultados.
+4. **Métricas y Auditoría:** matriz de confusión y curva Precision-Recall según el umbral, comparación con el
+   `DummyClassifier`, importancia global de variables y auditoría de equidad por raza y edad. Los títulos de los
+   gráficos se calculan con los datos, así que siempre coinciden con lo que se ve.
+
+**Ayudas:** cada campo del formulario y cada métrica clave traen una explicación breve (ícono «i» o ⓘ al pasar el mouse).
+
+**Niveles de riesgo** (según el umbral optimizado *u*), siempre con color, símbolo y texto para que se distingan sin depender del color:
+**▲ Alto** ≥ *u* · **● Medio** entre *u*/2 y *u* · **✓ Bajo** < *u*/2. El Recall se marca ✓ si cumple la meta (≥ 75 %) y ▲ si queda por debajo.
 
 ## Auditoría de equidad
 
 `models/metrics_report.json` (clave `auditoria_equidad`) incluye, para el conjunto de test y el umbral óptimo,
 Recall, tasa de falsos negativos (FNR) y tasa de alerta por `race` y `age`. Resultado: el Recall es muy parecido entre
-razas (brecha ≈ 2 puntos entre grupos con muestra suficiente) y varía más por edad (≈ 26 puntos; menor en menores de 60 años).
+razas (brecha ≈ 2 puntos entre grupos con muestra suficiente) y varía más por edad (≈ 26 puntos; el Recall más bajo está entre los 30 y los 60 años).
 Los grupos con menos de 30 casos reales se marcan como `muestra_pequena`.
 Para recalcularla sin reentrenar: `python -m src.train --solo-equidad`.
 
@@ -101,13 +110,13 @@ from src.predict import predecir_individual, predecir_lote, explicar_prediccion
 - Partición 60/20/20 con `StratifiedGroupKFold` agrupando por `patient_nbr`: ningún paciente aparece en dos particiones (verificado con `assert`).
 - Todo el preprocesamiento (imputación, escalado, one-hot, características) está dentro de un `Pipeline` de scikit-learn y se ajusta solo con train.
 - `weight` (97 % nulos) se descarta; `A1Cresult` y `max_glu_serum` pasan a indicadores "examen realizado / no realizado".
-- `diag_1` (ICD-9) se agrupa en 9 categorías clínicas.
+- `diag_1` (ICD-9) se agrupa en 9 categorías clínicas más «Desconocido» (sin diagnóstico).
 - Desbalance (11 % de positivos): `scale_pos_weight` en XGBoost; umbral elegido por **F2 en validación**; test evaluado una sola vez.
 
 ## Limitaciones
 
 - Datos de 130 hospitales de EE. UU. (1999-2008): validar y recalibrar antes de cualquier uso fuera de contexto académico.
-- Precision baja con Recall alto: ajuste el umbral en la pestaña 3 según el costo del seguimiento intensivo.
+- Precision baja con Recall alto: ajuste el umbral en la vista Métricas y Auditoría según el costo del seguimiento intensivo.
 - Herramienta de apoyo a la decisión; no sustituye el criterio clínico.
 
 ## Solución de problemas
@@ -117,3 +126,4 @@ from src.predict import predecir_individual, predecir_lote, explicar_prediccion
 | "No se encontró el modelo entrenado" | Ejecuta `python -m src.train` |
 | Error de descarga | Descarga el ZIP de UCI manualmente y deja `diabetic_data.csv` en `data/raw/` |
 | `ModuleNotFoundError: src` | Ejecuta los comandos desde la raíz del proyecto |
+| `AttributeError: Can't get attribute '_RemainderColsList'` al cargar el modelo | Versiones distintas de scikit-learn. Usa las de `requirements.txt` (fijadas: `scikit-learn==1.5.2`) o reentrena con `reentrenar_modelo.bat` |
