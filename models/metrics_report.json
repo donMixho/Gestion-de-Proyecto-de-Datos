@@ -1,0 +1,329 @@
+{
+  "random_state": 42,
+  "modelo_final": "xgboost",
+  "umbral_optimo": 0.4141,
+  "umbrales_por_modelo": {
+    "dummy": 0.1146,
+    "logreg": 0.4159,
+    "xgboost": 0.4141
+  },
+  "datos": {
+    "filas_excluidas_fallecimiento_hospicio": 2423,
+    "filas": {
+      "train": 59540,
+      "val": 20085,
+      "test": 19718
+    },
+    "prevalencia_target": 0.1139
+  },
+  "metricas_modelo_final_test": {
+    "umbral": 0.4141,
+    "roc_auc": 0.6755,
+    "pr_auc": 0.2269,
+    "recall": 0.7751,
+    "precision": 0.1465,
+    "f2": 0.4172,
+    "matriz_confusion": {
+      "TN": 7651,
+      "FP": 9879,
+      "FN": 492,
+      "TP": 1696
+    }
+  },
+  "comparacion_modelos": {
+    "dummy": {
+      "validacion_umbral_0.5": {
+        "umbral": 0.5,
+        "roc_auc": 0.5,
+        "pr_auc": 0.1148,
+        "recall": 0.0,
+        "precision": 0.0,
+        "f2": 0.0,
+        "matriz_confusion": {
+          "TN": 17780,
+          "FP": 0,
+          "FN": 2305,
+          "TP": 0
+        }
+      },
+      "validacion_umbral_optimo": {
+        "umbral": 0.1146,
+        "roc_auc": 0.5,
+        "pr_auc": 0.1148,
+        "recall": 1.0,
+        "precision": 0.1148,
+        "f2": 0.3933,
+        "matriz_confusion": {
+          "TN": 0,
+          "FP": 17780,
+          "FN": 0,
+          "TP": 2305
+        }
+      },
+      "test": {
+        "umbral": 0.1146,
+        "roc_auc": 0.5,
+        "pr_auc": 0.111,
+        "recall": 1.0,
+        "precision": 0.111,
+        "f2": 0.3843,
+        "matriz_confusion": {
+          "TN": 0,
+          "FP": 17530,
+          "FN": 0,
+          "TP": 2188
+        }
+      }
+    },
+    "logreg": {
+      "validacion_umbral_0.5": {
+        "umbral": 0.5,
+        "roc_auc": 0.6576,
+        "pr_auc": 0.2072,
+        "recall": 0.5271,
+        "precision": 0.1802,
+        "f2": 0.3806,
+        "matriz_confusion": {
+          "TN": 12253,
+          "FP": 5527,
+          "FN": 1090,
+          "TP": 1215
+        }
+      },
+      "validacion_umbral_optimo": {
+        "umbral": 0.4159,
+        "roc_auc": 0.6576,
+        "pr_auc": 0.2072,
+        "recall": 0.7948,
+        "precision": 0.1494,
+        "f2": 0.4264,
+        "matriz_confusion": {
+          "TN": 7352,
+          "FP": 10428,
+          "FN": 473,
+          "TP": 1832
+        }
+      },
+      "test": {
+        "umbral": 0.4159,
+        "roc_auc": 0.6651,
+        "pr_auc": 0.2142,
+        "recall": 0.7751,
+        "precision": 0.143,
+        "f2": 0.4115,
+        "matriz_confusion": {
+          "TN": 7368,
+          "FP": 10162,
+          "FN": 492,
+          "TP": 1696
+        }
+      }
+    },
+    "xgboost": {
+      "validacion_umbral_0.5": {
+        "umbral": 0.5,
+        "roc_auc": 0.6665,
+        "pr_auc": 0.218,
+        "recall": 0.5679,
+        "precision": 0.1795,
+        "f2": 0.3964,
+        "matriz_confusion": {
+          "TN": 11797,
+          "FP": 5983,
+          "FN": 996,
+          "TP": 1309
+        }
+      },
+      "validacion_umbral_optimo": {
+        "umbral": 0.4141,
+        "roc_auc": 0.6665,
+        "pr_auc": 0.218,
+        "recall": 0.7835,
+        "precision": 0.1523,
+        "f2": 0.4285,
+        "matriz_confusion": {
+          "TN": 7731,
+          "FP": 10049,
+          "FN": 499,
+          "TP": 1806
+        }
+      },
+      "test": {
+        "umbral": 0.4141,
+        "roc_auc": 0.6755,
+        "pr_auc": 0.2269,
+        "recall": 0.7751,
+        "precision": 0.1465,
+        "f2": 0.4172,
+        "matriz_confusion": {
+          "TN": 7651,
+          "FP": 9879,
+          "FN": 492,
+          "TP": 1696
+        }
+      }
+    }
+  },
+  "auditoria_equidad": {
+    "umbral": 0.4141,
+    "min_positivos_para_confiar": 30,
+    "global": {
+      "recall": 0.7751,
+      "tasa_falsos_negativos": 0.2249
+    },
+    "race": {
+      "grupos": [
+        {
+          "grupo": "AfricanAmerican",
+          "n": 3578,
+          "positivos": 410,
+          "recall": 0.7659,
+          "tasa_falsos_negativos": 0.2341,
+          "tasa_alerta": 0.5629,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "Asian",
+          "n": 119,
+          "positivos": 12,
+          "recall": 0.75,
+          "tasa_falsos_negativos": 0.25,
+          "tasa_alerta": 0.4958,
+          "muestra_pequena": true
+        },
+        {
+          "grupo": "Caucasian",
+          "n": 14825,
+          "positivos": 1652,
+          "recall": 0.7766,
+          "tasa_falsos_negativos": 0.2234,
+          "tasa_alerta": 0.603,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "Desconocido",
+          "n": 494,
+          "positivos": 34,
+          "recall": 0.7647,
+          "tasa_falsos_negativos": 0.2353,
+          "tasa_alerta": 0.4291,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "Hispanic",
+          "n": 388,
+          "positivos": 51,
+          "recall": 0.7843,
+          "tasa_falsos_negativos": 0.2157,
+          "tasa_alerta": 0.4562,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "Other",
+          "n": 314,
+          "positivos": 29,
+          "recall": 0.8276,
+          "tasa_falsos_negativos": 0.1724,
+          "tasa_alerta": 0.5541,
+          "muestra_pequena": true
+        }
+      ],
+      "brecha_recall_max_min": 0.0196
+    },
+    "age": {
+      "grupos": [
+        {
+          "grupo": "[0-10)",
+          "n": 30,
+          "positivos": 0,
+          "recall": null,
+          "tasa_falsos_negativos": null,
+          "tasa_alerta": 0.0,
+          "muestra_pequena": true
+        },
+        {
+          "grupo": "[10-20)",
+          "n": 153,
+          "positivos": 7,
+          "recall": 0.4286,
+          "tasa_falsos_negativos": 0.5714,
+          "tasa_alerta": 0.1895,
+          "muestra_pequena": true
+        },
+        {
+          "grupo": "[20-30)",
+          "n": 332,
+          "positivos": 55,
+          "recall": 0.8909,
+          "tasa_falsos_negativos": 0.1091,
+          "tasa_alerta": 0.5,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "[30-40)",
+          "n": 782,
+          "positivos": 103,
+          "recall": 0.6311,
+          "tasa_falsos_negativos": 0.3689,
+          "tasa_alerta": 0.4258,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "[40-50)",
+          "n": 1869,
+          "positivos": 186,
+          "recall": 0.7043,
+          "tasa_falsos_negativos": 0.2957,
+          "tasa_alerta": 0.4687,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "[50-60)",
+          "n": 3384,
+          "positivos": 308,
+          "recall": 0.7175,
+          "tasa_falsos_negativos": 0.2825,
+          "tasa_alerta": 0.4368,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "[60-70)",
+          "n": 4351,
+          "positivos": 487,
+          "recall": 0.7639,
+          "tasa_falsos_negativos": 0.2361,
+          "tasa_alerta": 0.5714,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "[70-80)",
+          "n": 5025,
+          "positivos": 579,
+          "recall": 0.8204,
+          "tasa_falsos_negativos": 0.1796,
+          "tasa_alerta": 0.6828,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "[80-90)",
+          "n": 3333,
+          "positivos": 416,
+          "recall": 0.8221,
+          "tasa_falsos_negativos": 0.1779,
+          "tasa_alerta": 0.7273,
+          "muestra_pequena": false
+        },
+        {
+          "grupo": "[90-100)",
+          "n": 459,
+          "positivos": 47,
+          "recall": 0.8085,
+          "tasa_falsos_negativos": 0.1915,
+          "tasa_alerta": 0.7669,
+          "muestra_pequena": false
+        }
+      ],
+      "brecha_recall_max_min": 0.2598
+    }
+  }
+}
