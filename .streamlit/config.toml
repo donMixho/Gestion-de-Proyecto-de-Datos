@@ -1,10 +1,36 @@
+# Paleta institucional Fase 2 (azul clínico). Contraste verificado con
+# skills/design-tokens-palette/scripts/check_contrast.py.
 [theme]
 base = "light"
-primaryColor = "#0F766E"
+primaryColor = "#1F81A8"
 backgroundColor = "#F8FAFC"
-secondaryBackgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#E6EBEA"
 textColor = "#0F172A"
+linkColor = "#1A6E90"
+borderColor = "#CBD5E1"
+dataframeHeaderBackgroundColor = "#E6EBEA"
 font = "sans serif"
+baseRadius = "0.5rem"
+headingFontSizes = ["2rem", "1.45rem", "1.2rem"]
+headingFontWeights = [700, 650, 600]
+
+# Estados (st.success / st.warning / st.error / st.info): mismos tonos que los niveles de riesgo.
+greenColor = "#15803D"
+greenBackgroundColor = "#F0FDF4"
+greenTextColor = "#15803D"
+orangeColor = "#B45309"
+orangeBackgroundColor = "#FFFBEB"
+orangeTextColor = "#B45309"
+redColor = "#DC2626"
+redBackgroundColor = "#FEF2F2"
+redTextColor = "#B91C1C"
+blueColor = "#1F81A8"
+blueBackgroundColor = "#EEF6FA"
+blueTextColor = "#1A6E90"
+
+[theme.sidebar]
+backgroundColor = "#E6EBEA"
+secondaryBackgroundColor = "#FFFFFF"
 
 [browser]
 gatherUsageStats = false

@@ -1,0 +1,66 @@
+rules_version = '2';
+
+// Fase 2 · Reglas de acceso por rol para el seguimiento post-alta.
+//
+// El rol viaja como custom claim de Firebase Authentication:
+//   admin.auth().set_custom_user_claims(uid, {"rol": "jefe"})       // Jefe clínico
+//   admin.auth().set_custom_user_claims(uid, {"rol": "post_alta"})  // Trabajador post-alta
+// El uid del trabajador es el mismo valor que se guarda en seguimiento.asignado_a.
+//
+// Importante: el SDK de administración (firebase-admin, usado por la app Streamlit) NO pasa
+// por estas reglas. La app repite las mismas restricciones en src/firebase_service.py; estas
+// reglas protegen a cualquier cliente web o móvil que se conecte con Firebase Authentication.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() { return request.auth != null; }
+    function rol() { return request.auth.token.rol; }
+    function esJefe() { return autenticado() && rol() == 'jefe'; }
+    function esPostAlta() { return autenticado() && rol() == 'post_alta'; }
+    function asignadoAMi(datos) { return datos.seguimiento.asignado_a == request.auth.uid; }
+
+    // Campos que un trabajador post-alta puede modificar en su paciente.
+    function soloCamposDeSeguimiento() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['seguimiento', 'bitacora', 'ml', 'clinico', 'actualizado_en']);
+    }
+
+    // No puede reasignarse pacientes ni cambiar la fecha de asignación.
+    function conservaAsignacion() {
+      return request.resource.data.seguimiento.asignado_a == resource.data.seguimiento.asignado_a
+        && request.resource.data.seguimiento.fecha_asignacion == resource.data.seguimiento.fecha_asignacion;
+    }
+
+    // La bitácora solo crece: se agregan entradas, nunca se editan ni borran.
+    function bitacoraSoloCrece() {
+      return request.resource.data.bitacora.size() >= resource.data.bitacora.size()
+        && request.resource.data.bitacora[0:resource.data.bitacora.size()] == resource.data.bitacora;
+    }
+
+    match /pacientes/{pacienteId} {
+      // Jefe clínico: ve y administra todos los pacientes (carga de altas, asignación, auditoría).
+      allow read, create, update: if esJefe();
+      allow delete: if false;  // la ficha clínica no se borra; se cierra el seguimiento
+
+      // Trabajador post-alta: solo sus pacientes asignados, y solo los campos de seguimiento.
+      allow read: if esPostAlta() && asignadoAMi(resource.data);
+      allow update: if esPostAlta()
+        && asignadoAMi(resource.data)
+        && soloCamposDeSeguimiento()
+        && conservaAsignacion()
+        && bitacoraSoloCrece();
+    }
+
+    match /usuarios/{uid} {
+      // Cada usuario ve su perfil; el jefe ve y administra el equipo.
+      allow read: if autenticado() && (request.auth.uid == uid || esJefe());
+      allow write: if esJefe();
+    }
+
+    // Todo lo demás queda cerrado.
+    match /{documento=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -363,6 +363,30 @@ Hay 61 pruebas automáticas (`python -m pytest`). Cubren la agrupación ICD-9, l
 **¿Cómo se usaría en el hospital?**
 Cada día se cargan las altas en "Predicción por Lotes"; el equipo de telemedicina recibe la lista ordenada por riesgo y llama primero a los casos de riesgo Alto. En el piloto se registra a quién se llamó y quién se readmitió, para medir la efectividad.
 
+### 4.5 Evidencia experimental: techo predictivo del dataset y comparación de algoritmos
+
+Experimento exploratorio de respaldo, **fuera del pipeline oficial**: no cambia el modelo entregado ni las cifras de §0. Usa la misma partición por paciente (test: 19.718 encuentros, prevalencia 11,1 %) y elige el umbral solo en validación (recall de validación ≥ 78 %). La última columna es la mejor precisión posible en test manteniendo recall ≥ 75 %.
+
+| Variante | ROC-AUC | PR-AUC | Recall test | Precisión test | Precisión máx. con recall ≥ 75 % |
+|---|---|---|---|---|---|
+| XGBoost actual, reentrenado en el experimento (oficial: 0,676) | 0,675 | 0,229 | 77,3 % | 14,7 % | 15,2 % |
+| XGBoost + comorbilidades y fármacos (`diag_2/3`, n.º de sistemas, ajustes de dosis) | 0,676 | 0,227 | 77,2 % | 14,8 % | 15,0 % |
+| XGBoost + historial longitudinal por paciente | 0,683 | 0,238 | 78,4 % | 15,0 % | 15,7 % |
+| XGBoost + todas (comorbilidades, fármacos, especialidad, origen de ingreso, longitudinal) | 0,686 | 0,237 | 78,5 % | 15,1 % | 15,8 % |
+| LightGBM, todas las variables | 0,687 | 0,240 | 77,1 % | 15,2 % | 15,7 % |
+| CatBoost, todas las variables | 0,682 | 0,234 | 77,7 % | 15,1 % | 15,6 % |
+| XGBoost todas + calibración sigmoide (Platt) | 0,686 | 0,237 | 78,5 % | 15,1 % | 15,8 % |
+| XGBoost todas + calibración isotónica | 0,684 | 0,223 | 79,1 % | 15,0 % | 15,0 % |
+
+Probabilidad media predicha en test: 44,6 % sin calibrar; 11,4 % con cualquiera de las dos calibraciones; tasa real, 11,1 %.
+
+**Cómo defenderlo ante el evaluador**
+
+- **El algoritmo no mueve la aguja.** LightGBM (0,687) y XGBoost (0,686) empatan con las mismas variables, y CatBoost queda en 0,682. La señal depende de las variables clínicas, no del modelo.
+- **El historial longitudinal es lo único que suma, y exige Fase 2.** Con historial por paciente y las variables adicionales, el ROC-AUC sube de 0,676 a 0,686; el historial solo llega a 0,683. Pero requiere guardar el historial clínico entre visitas, que es la propuesta de persistencia con Firebase de la Fase 2.
+- **El dataset tiene un techo de ~0,68–0,69 de AUC.** Ninguna variante supera ~16 % de precisión con recall ≥ 75 %. Faltan variables ambulatorias posteriores al alta (adherencia a medicamentos, control glicémico en casa, red de apoyo), que este dataset no registra.
+- **La calibración corrige las probabilidades, no las alertas.** `scale_pos_weight` infla la probabilidad media a 44,6 %, y la calibración la lleva a 11,4 %, en línea con la tasa real. La sigmoide mantiene idénticas la precisión y el recall porque no cambia el orden de los pacientes. La isotónica da un resultado casi igual (recall 79,1 %, precisión 15,0 %), pero agrupa probabilidades en escalones y baja el PR-AUC a 0,223. Para la Fase 2 conviene la sigmoide: da probabilidades interpretables para el médico sin cambiar las alertas.
+
 ---
 
 ## 5. Pendientes antes de la defensa

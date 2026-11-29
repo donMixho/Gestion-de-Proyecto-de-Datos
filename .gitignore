@@ -7,3 +7,9 @@ build/
 dist/
 *.spec
 skills/
+
+# Fase 2: credenciales de Firebase (secreto) y base local de pacientes (se regenera sola)
+firebase_credentials.json
+data/fase2_pacientes.json
+data/fase2_pacientes.tmp
+catboost_info/
