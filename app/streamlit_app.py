@@ -40,7 +40,7 @@ from src.data_prep import COLUMNAS_ENTRADA, GRUPOS_ICD9, agrupar_icd9, leer_csv
 from src.firebase_service import (
     ESTADOS, READMISION, RETIRO_FARMACOS, ROL_JEFE, ROL_POST_ALTA, RUTA_CREDENCIALES,
     a_fecha, ahora, calcular_kpis, clinico_para_modelo, estado_plazo, evaluar_clinico,
-    nuevo_paciente, obtener_repositorio, resumen_equipo, riesgo_de,
+    normalizar_texto, nuevo_paciente, obtener_repositorio, resumen_equipo, riesgo_de,
 )
 from src.pdf_report import TIPOS as TIPOS_PDF, generar_informe_pdf, nombre_archivo
 from src.predict import (
@@ -695,13 +695,14 @@ def _registrar_lote(lote: dict, autor: dict) -> tuple[int, int]:
     df, res = lote["df"], lote["res"]
     creados = omitidos = 0
     fecha_lote = ahora()
+    ruts = r.ruts_existentes()  # una sola lectura de la base para todo el lote
     for i in range(len(df)):
         fila = df.iloc[i]
         if res["observacion"].iloc[i]:  # fallecidos u hospicio: no aplica seguimiento
             omitidos += 1
             continue
         extra = {c: ("" if es_vacio(fila.get(c)) else str(fila.get(c)).strip()) for c in COLUMNAS_IDENTIDAD}
-        if extra["rut"] and r.existe_rut(extra["rut"]):
+        if extra["rut"] and r.existe_rut(extra["rut"], ruts):
             omitidos += 1
             continue
         clinico = {c: fila[c] for c in COLUMNAS_ENTRADA}
@@ -710,6 +711,7 @@ def _registrar_lote(lote: dict, autor: dict) -> tuple[int, int]:
             extra["telefono"], clinico, fecha_alta=extra["fecha_alta"] or fecha_lote,
             origen=f"lote {lote['nombre']}", servicio_alta=extra["servicio_alta"], ml=evaluar_clinico(clinico))
         r.crear_paciente(p, autor)
+        ruts.add(normalizar_texto(extra["rut"]))  # evita duplicados dentro del mismo CSV
         creados += 1
     return creados, omitidos
 

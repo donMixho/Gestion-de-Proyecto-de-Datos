@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import math
 import os
 import uuid
@@ -32,6 +33,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from src.data_prep import COLUMNAS_ENTRADA, RAIZ
+
+LOGGER = logging.getLogger(__name__)
 
 RUTA_CREDENCIALES = RAIZ / "firebase_credentials.json"
 RUTA_LOCAL_POR_DEFECTO = RAIZ / "data" / "fase2_pacientes.json"
@@ -42,6 +45,11 @@ RETIRO_FARMACOS = ["Pendiente", "Retirado", "Retiro parcial", "No aplica"]
 READMISION = ["Sin información", "No", "Sí"]
 # Plazo máximo para el primer contacto después del alta, según el riesgo del modelo.
 PLAZO_CONTACTO_DIAS = {"Alto": 2, "Medio": 3, "Bajo": 7}
+# Segundos máximos para la consulta de prueba a Firestore al iniciar (sin red no se queda colgada).
+TIMEOUT_FIRESTORE = 10
+# Formatos de fecha aceptados en los CSV de altas, además de ISO (aaaa-mm-dd).
+FORMATOS_FECHA = ("%d-%m-%Y %H:%M", "%d-%m-%Y", "%d/%m/%Y %H:%M", "%d/%m/%Y",
+                  "%Y/%m/%d %H:%M", "%Y/%m/%d")
 
 USUARIOS_DEMO = [
     {"id": "jefe-01", "nombre": "Dra. Carolina Fuentes", "rol": ROL_JEFE, "cargo": "Jefa clínica"},
@@ -65,11 +73,28 @@ def _iso(dt: datetime | date | None) -> str | None:
 
 
 def a_fecha(valor) -> datetime | None:
-    if not valor:
+    """Convierte a datetime sin zona horaria. Acepta datetime/date, ISO (aaaa-mm-dd[Thh:mm]) y el formato
+    chileno dd-mm-aaaa o dd/mm/aaaa (con hora opcional). Un valor vacío o irreconocible devuelve None."""
+    if valor is None or (isinstance(valor, float) and math.isnan(valor)):
         return None
-    if isinstance(valor, datetime):
+    if isinstance(valor, datetime):  # incluye pandas.Timestamp
         return valor.replace(tzinfo=None)
-    return datetime.fromisoformat(str(valor))
+    if isinstance(valor, date):
+        return datetime(valor.year, valor.month, valor.day)
+    texto = " ".join(str(valor).strip().split())
+    if not texto or texto.lower() in ("nan", "nat", "none", "?"):
+        return None
+    try:
+        return datetime.fromisoformat(texto).replace(tzinfo=None)
+    except ValueError:
+        pass
+    for formato in FORMATOS_FECHA:
+        try:
+            return datetime.strptime(texto, formato)
+        except ValueError:
+            continue
+    LOGGER.warning("Fecha no reconocida: %r (formatos válidos: aaaa-mm-dd, dd-mm-aaaa, dd/mm/aaaa)", texto)
+    return None
 
 
 def digito_verificador(cuerpo: int) -> str:
@@ -281,9 +306,16 @@ class Repositorio:
         self._escribir(p)
         return p
 
-    def existe_rut(self, rut: str) -> dict | None:
+    def ruts_existentes(self) -> set[str]:
+        """RUT ya registrados (normalizados), leídos de una sola vez. Úselo al procesar un lote."""
+        return {normalizar_texto(p.get("rut") or "") for p in self._todos()} - {""}
+
+    def existe_rut(self, rut: str, ruts: set[str] | None = None) -> bool:
+        """¿Ya hay un paciente con ese RUT? Con `ruts` (de `ruts_existentes()`) no consulta la base."""
         q = normalizar_texto(rut)
-        return next((p for p in self._todos() if q and normalizar_texto(p["rut"]) == q), None)
+        if not q:
+            return False
+        return q in (ruts if ruts is not None else self.ruts_existentes())
 
     def asignar(self, pid: str, trabajador_id: str | None, autor: dict) -> dict:
         p = self._requerir(pid)
@@ -423,57 +455,112 @@ class RepositorioLocal(Repositorio):
 
 
 class RepositorioFirestore(Repositorio):
-    """Colecciones `pacientes` (un documento por paciente) y `usuarios` (uid = id del trabajador)."""
+    """Colecciones `pacientes` (un documento por paciente) y `usuarios` (uid = id del trabajador).
+
+    Si una consulta a Firestore falla (sin internet, cuota agotada, permisos, credenciales revocadas),
+    registra una advertencia y cambia de forma permanente, para el resto de la sesión, al modo local
+    JSON: la aplicación sigue funcionando y `modo`, `descripcion` y `motivo` reflejan el cambio.
+    """
 
     modo = "firestore"
 
-    def __init__(self, ruta_credenciales: Path):
-        import firebase_admin
-        from firebase_admin import credentials, firestore
+    def __init__(self, ruta_credenciales: Path | None = None, *, db=None, ruta_respaldo: Path | None = None,
+                 probar_conexion: bool = True):
+        self.motivo = ""
+        self._respaldo: RepositorioLocal | None = None
+        self._ruta_respaldo = Path(ruta_respaldo or os.environ.get("FASE2_RUTA_LOCAL") or RUTA_LOCAL_POR_DEFECTO)
+        if db is None:
+            import firebase_admin
+            from firebase_admin import credentials, firestore
 
-        if not firebase_admin._apps:
-            firebase_admin.initialize_app(credentials.Certificate(str(ruta_credenciales)))
-        self.db = firestore.client()
-        proyecto = json.loads(Path(ruta_credenciales).read_text(encoding="utf-8")).get("project_id", "")
-        self.descripcion = f"Firestore conectado · {proyecto}"
+            if not firebase_admin._apps:
+                firebase_admin.initialize_app(credentials.Certificate(str(ruta_credenciales)))
+            db = firestore.client()
+        self.db = db
+        proyecto = ""
+        if ruta_credenciales:
+            try:
+                proyecto = json.loads(Path(ruta_credenciales).read_text(encoding="utf-8")).get("project_id", "")
+            except (OSError, ValueError):
+                pass
+        self.descripcion = f"Firestore conectado · {proyecto}".rstrip(" ·")
+        if probar_conexion:
+            # firestore.client() no se conecta: esta lectura mínima detecta temprano credenciales
+            # inválidas, falta de red o de base creada. Si falla, lanza la excepción a obtener_repositorio().
+            self.db.collection("pacientes").limit(1).get(timeout=TIMEOUT_FIRESTORE)
 
+    # --- respaldo local ---
+    def _activar_respaldo(self, error: Exception) -> RepositorioLocal:
+        if self._respaldo is None:
+            self.motivo = f"Firestore dejó de responder ({type(error).__name__})."
+            LOGGER.warning("Firestore falló (%s: %s). Se cambia al modo local %s.",
+                           type(error).__name__, error, self._ruta_respaldo)
+            self._respaldo = RepositorioLocal(self._ruta_respaldo)
+            self.modo = "local"
+            self.descripcion = self._respaldo.descripcion
+        return self._respaldo
+
+    def _seguro(self, nombre: str, consulta, *args):
+        """Ejecuta `consulta` en Firestore; si falla (o ya se cambió al modo local) usa el respaldo."""
+        if self._respaldo is None:
+            try:
+                return consulta()
+            except Exception as e:  # red, cuota, permisos, credenciales…
+                self._activar_respaldo(e)
+        return getattr(self._respaldo, nombre)(*args)
+
+    # --- acceso a datos ---
     def listar_usuarios(self) -> list[dict]:
-        usuarios = [d.to_dict() | {"id": d.id} for d in self.db.collection("usuarios").stream()]
-        return usuarios or USUARIOS_DEMO
+        def consulta():
+            usuarios = [d.to_dict() | {"id": d.id} for d in self.db.collection("usuarios").stream()]
+            return usuarios or USUARIOS_DEMO
+        return self._seguro("listar_usuarios", consulta)
 
     def _todos(self) -> list[dict]:
-        return [d.to_dict() for d in self.db.collection("pacientes").stream()]
+        return self._seguro("_todos", lambda: [d.to_dict() for d in self.db.collection("pacientes").stream()])
 
     def listar_pacientes(self, asignado_a: str | None = None) -> list[dict]:
         if asignado_a is None:
-            return super().listar_pacientes()
-        from google.cloud.firestore_v1.base_query import FieldFilter
-        consulta = self.db.collection("pacientes").where(
-            filter=FieldFilter("seguimiento.asignado_a", "==", asignado_a))
-        return sorted((d.to_dict() for d in consulta.stream()), key=lambda p: p["id"])
+            return super().listar_pacientes()  # usa _todos(), que ya tiene respaldo
+
+        def consulta():
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            q = self.db.collection("pacientes").where(filter=FieldFilter("seguimiento.asignado_a", "==", asignado_a))
+            return sorted((d.to_dict() for d in q.stream()), key=lambda p: p["id"])
+        return self._seguro("listar_pacientes", consulta, asignado_a)
 
     def obtener_paciente(self, pid: str) -> dict | None:
-        doc = self.db.collection("pacientes").document(pid).get()
-        return doc.to_dict() if doc.exists else None
+        def consulta():
+            doc = self.db.collection("pacientes").document(pid).get()
+            return doc.to_dict() if doc.exists else None
+        return self._seguro("obtener_paciente", consulta, pid)
 
     def _escribir(self, paciente: dict) -> None:
-        self.db.collection("pacientes").document(paciente["id"]).set(paciente)
+        return self._seguro("_escribir", lambda: self.db.collection("pacientes").document(paciente["id"]).set(paciente),
+                            paciente)
 
     def _nuevo_id(self) -> str:
+        if self._respaldo is not None:
+            return self._respaldo._nuevo_id()
         return f"P2-{uuid.uuid4().hex[:8].upper()}"
 
 
 def obtener_repositorio(ruta_local: str | Path | None = None) -> Repositorio:
-    """Firestore si hay credenciales y `firebase-admin`; si no, modo local (con aviso en `motivo`)."""
+    """Firestore si hay credenciales válidas, `firebase-admin` y conexión; si no, modo local JSON.
+
+    Nunca lanza por problemas de Firestore: registra una advertencia y deja el motivo en `repo.motivo`
+    (la app lo muestra). Si Firestore falla más tarde, el propio repositorio cambia al modo local.
+    """
+    ruta = Path(ruta_local or os.environ.get("FASE2_RUTA_LOCAL") or RUTA_LOCAL_POR_DEFECTO)
     motivo = ""
     if RUTA_CREDENCIALES.exists():
         try:
-            return RepositorioFirestore(RUTA_CREDENCIALES)
+            return RepositorioFirestore(RUTA_CREDENCIALES, ruta_respaldo=ruta)
         except ImportError:
             motivo = "Hay credenciales, pero falta instalar firebase-admin."
-        except Exception as e:  # credenciales inválidas, sin red, etc.
+        except Exception as e:  # credenciales inválidas, sin red, sin base creada, cuota, etc.
             motivo = f"No se pudo conectar a Firestore ({type(e).__name__})."
-    ruta = Path(ruta_local or os.environ.get("FASE2_RUTA_LOCAL") or RUTA_LOCAL_POR_DEFECTO)
+        LOGGER.warning("%s Se usa el modo local %s.", motivo, ruta)
     repo = RepositorioLocal(ruta)
     repo.motivo = motivo
     return repo

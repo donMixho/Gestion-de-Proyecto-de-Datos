@@ -107,6 +107,37 @@ razas (brecha ≈ 2 puntos entre grupos con muestra suficiente) y varía más po
 Los grupos con menos de 30 casos reales se marcan como `muestra_pequena`.
 Para recalcularla sin reentrenar: `python -m src.train --solo-equidad`.
 
+## Diagnóstico principal: cómo leer «410 · Enfermedades circulatorias»
+
+En la app y en los informes PDF, el diagnóstico principal aparece como **código · grupo**, por ejemplo
+`410 · Enfermedades circulatorias`:
+
+- **410** es el **código ICD-9-CM** del diagnóstico principal de la hospitalización (columna `diag_1` del dataset).
+  ICD-9-CM es la Clasificación Internacional de Enfermedades, 9.ª revisión, que usaban los hospitales de EE. UU.
+  entre 1999 y 2008. Cada número identifica una enfermedad concreta: 410 = infarto agudo al miocardio,
+  401 = hipertensión esencial, 428 = insuficiencia cardiaca, 250.xx = diabetes mellitus.
+- **Enfermedades circulatorias** es el **grupo clínico** al que pertenece ese código. El modelo no usa los cientos de
+  códigos sueltos (habría muy pocos casos por código), sino 9 grupos más «Desconocido» (`src/data_prep.py`,
+  `GRUPOS_ICD9`). Ese grupo es la variable `diag_1_grupo` que entra al modelo.
+
+| Grupo | Códigos ICD-9 | Ejemplos |
+|---|---|---|
+| Circulatorio | 390-459, 785 | 401 hipertensión, 410 infarto, 414 cardiopatía coronaria, 428 insuficiencia cardiaca |
+| Respiratorio | 460-519, 786 | 486 neumonía, 491-496 EPOC, 493 asma |
+| Digestivo | 520-579, 787 | 558 gastroenteritis, 574 colelitiasis, 578 hemorragia digestiva |
+| Diabetes | 250.xx | 250.02 diabetes tipo 2 descompensada, 250.13 cetoacidosis |
+| Lesiones | 800-999 | 820 fractura de cadera, 996 complicaciones de dispositivos |
+| Musculoesquelético | 710-739 | 715 artrosis, 722 hernia discal |
+| Genitourinario | 580-629, 788 | 584 insuficiencia renal aguda, 599 infección urinaria |
+| Neoplasias | 140-239 | 162 cáncer de pulmón, 218 mioma uterino |
+| Otro | resto (incluye códigos V y E) | 682 celulitis, 276 trastornos hidroelectrolíticos, V57 rehabilitación |
+| Desconocido | sin dato (`?`) | — |
+
+Así, `401 · Enfermedades circulatorias` significa: «el diagnóstico principal fue hipertensión esencial (código 401),
+que el modelo trata dentro del grupo circulatorio». En el formulario de evaluación individual se ingresa el código
+(por ejemplo `428` o `250.13`) y la app muestra a qué grupo corresponde; la tabla completa también está en la app,
+en el panel desplegable «Guía de grupos ICD-9».
+
 ## Uso por línea de comandos
 
 ```bash
