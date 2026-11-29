@@ -35,8 +35,9 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 ├── data/                    # data/raw (dataset), ejemplo_lote.csv y control de horas
 ├── reports/graficos_ppt/    # Gráficos generados por generar_graficos_ppt.py
 ├── requirements.txt
-├── iniciar_proyecto.bat     # Todo en uno (Windows): instala, entrena si falta y abre la app
-├── reentrenar_modelo.bat    # Regenera modelo y métricas (Windows)
+├── 1_instalar_todo.bat      # Windows: instala venv + dependencias, entrena si falta y corre pytest
+├── 2_abrir_app.bat          # Windows: abre la aplicación web
+├── 3_reentrenar_modelo.bat  # Windows: reentrena el modelo y actualiza las métricas
 ├── run.sh                   # Equivalente para Linux / macOS
 └── *.ipynb                  # Gestion_Proyecto_Datos (alineado con src/) y notebook didáctico
 ```
@@ -52,14 +53,21 @@ Ambos verifican sus cifras contra `models/metrics_report.json`.
 
 ## Instalación y ejecución paso a paso
 
-Requisitos: **Python 3.10 o superior** e internet (solo la primera vez, para descargar el dataset).
+Requisitos: **Python 3.11 o superior** (las versiones fijadas de numpy 2.4 no se instalan en 3.10) e internet
+(solo la primera vez, para instalar dependencias y descargar el dataset).
 
-### Opción A: un clic
+### Opción A: doble clic en Windows (tres scripts en la raíz del proyecto)
 
-- **Windows:** basta con hacer doble clic en **`iniciar_proyecto.bat`**. Para regenerar el modelo y las métricas: `reentrenar_modelo.bat`.
-- **Linux / macOS:** `./run.sh`
+| Archivo | Cuándo usarlo | Qué hace |
+|---|---|---|
+| **`1_instalar_todo.bat`** | Una vez, en un computador nuevo (o tras cambiar `requirements.txt`) | Verifica Python en el PATH, crea `venv` si no existe, actualiza `pip`, instala `requirements.txt`, entrena el modelo si falta `models/*.joblib` y ejecuta `python -m pytest` |
+| **`2_abrir_app.bat`** | Cada vez que quiera usar el sistema | Activa `venv` y abre la app (`streamlit run app/streamlit_app.py`) en http://localhost:8501 |
+| **`3_reentrenar_modelo.bat`** | Para regenerar el modelo y las métricas | Activa `venv`, ejecuta `python src/train.py` e indica si terminó sin errores |
 
-El lanzador verifica Python 3.10+, crea el entorno virtual `venv`, instala dependencias, entrena el modelo si aún no existe (descarga el dataset) y abre la app. Si Python no está instalado, indica cómo instalarlo (marcando "Add Python to PATH").
+Si Python no está instalado, `1_instalar_todo.bat` explica cómo instalarlo (marcando "Add Python to PATH").
+Si se abre `2_abrir_app.bat` o `3_reentrenar_modelo.bat` sin haber instalado, avisan que primero se ejecute el 1.
+
+**Linux / macOS:** `./run.sh`
 
 ### Opción B: manual
 
@@ -170,4 +178,4 @@ from src.predict import predecir_individual, predecir_lote, explicar_prediccion
 | "No se encontró el modelo entrenado" | Ejecuta `python -m src.train` |
 | Error de descarga | Descarga el ZIP de UCI manualmente y deja `diabetic_data.csv` en `data/raw/` |
 | `ModuleNotFoundError: src` | Ejecuta los comandos desde la raíz del proyecto |
-| `AttributeError: Can't get attribute '_RemainderColsList'` al cargar el modelo | Versiones distintas de scikit-learn. Usa las de `requirements.txt` (fijadas: `scikit-learn==1.5.2`) o reentrena con `reentrenar_modelo.bat` |
+| `AttributeError: Can't get attribute '_RemainderColsList'` al cargar el modelo | Versiones distintas de scikit-learn. Usa las de `requirements.txt` (fijadas: `scikit-learn==1.5.2`) o reentrena con `3_reentrenar_modelo.bat` |
