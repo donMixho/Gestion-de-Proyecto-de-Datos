@@ -33,7 +33,9 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 ├── docs/guia_defensa_eft.md # Guía de defensa: finanzas, riesgos, guion y preguntas
 ├── models/                  # Artefactos generados por train.py
 ├── data/                    # data/raw (dataset), ejemplo_lote.csv y control de horas
-├── reports/graficos_ppt/    # Gráficos generados por generar_graficos_ppt.py
+├── evidencia/              # Evidencia para la defensa: gráficos y presentaciones
+│   ├── graficos_ppt/        # 7 gráficos PNG generados por generar_graficos_ppt.py
+│   └── Presentacion_EFT_SCY1102.pptx  # PPT generada por src/generar_ppt_eft.py
 ├── requirements.txt
 ├── 1_instalar_todo.bat      # Windows: instala venv + dependencias, entrena si falta y corre pytest
 ├── 2_abrir_app.bat          # Windows: abre la aplicación web
@@ -46,7 +48,8 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 
 ```bash
 python -m pytest                     # pipeline (ICD-9, partición sin fuga, predicción) y app
-python src/generar_graficos_ppt.py   # gráficos de la presentación en reports/graficos_ppt/
+python src/generar_graficos_ppt.py   # gráficos de la presentación en evidencia/graficos_ppt/
+python src/generar_ppt_eft.py        # presentación EFT en evidencia/Presentacion_EFT_SCY1102.pptx
 ```
 
 Ambos verifican sus cifras contra `models/metrics_report.json`.

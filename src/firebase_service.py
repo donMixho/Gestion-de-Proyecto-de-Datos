@@ -188,6 +188,7 @@ def calcular_kpis(pacientes: list[dict], referencia: datetime | None = None) -> 
     alto_cerrado_sin_reingreso = sum(
         p["seguimiento"]["estado"] == "Cerrado" and p["seguimiento"]["readmitido"] == "No" for p in alto)
     readmitidos = [p for p in pacientes if p["seguimiento"]["readmitido"] == "Sí"]
+    cerrados = [p for p in pacientes if p["seguimiento"]["estado"] == "Cerrado"]
     return {
         "en_seguimiento": len(abiertos),
         "riesgo_alto": sum(riesgo_de(p) == "Alto" for p in abiertos),
@@ -199,7 +200,100 @@ def calcular_kpis(pacientes: list[dict], referencia: datetime | None = None) -> 
         "evitadas": alto_cerrado_sin_reingreso,
         "detectadas": sum(riesgo_de(p) == "Alto" for p in readmitidos),
         "readmitidos": len(readmitidos),
+        "alto_sin_contactar": sum(riesgo_de(p) == "Alto" and not contactado(p) for p in abiertos),
+        "cerrados": len(cerrados),
+        "cerrados_sin_reingreso": sum(p["seguimiento"]["readmitido"] == "No" for p in cerrados),
     }
+
+
+# ---------------------------------------------------------------------------
+# Agregados para los gráficos del jefe clínico (sin Streamlit, para poder probarlos)
+# ---------------------------------------------------------------------------
+CATEGORIAS_CARGA = ["Riesgo alto sin contactar", "Pendientes de llamada", "Contactados", "Cerrados"]
+NIVELES_RIESGO = ["Bajo", "Medio", "Alto"]
+MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+SIN_ASIGNAR = "Sin asignar"
+
+
+def contactado(paciente: dict) -> bool:
+    """El paciente ya recibió la llamada de seguimiento (o su seguimiento está cerrado)."""
+    seg = paciente["seguimiento"]
+    return bool(seg.get("fecha_contacto")) or seg["estado"] == "Cerrado"
+
+
+def categoria_seguimiento(paciente: dict) -> str:
+    """Una de CATEGORIAS_CARGA: en qué punto del seguimiento está el paciente."""
+    if paciente["seguimiento"]["estado"] == "Cerrado":
+        return "Cerrados"
+    if contactado(paciente):
+        return "Contactados"
+    return "Riesgo alto sin contactar" if riesgo_de(paciente) == "Alto" else "Pendientes de llamada"
+
+
+def carga_por_trabajador(pacientes: list[dict], usuarios: list[dict]) -> list[dict]:
+    """Casos por categoría para cada trabajador post-alta, más una fila «Sin asignar» si hay casos sin responsable."""
+    filas = []
+    responsables = [(u["id"], u["nombre"]) for u in usuarios if u["rol"] == ROL_POST_ALTA]
+    if any(not p["seguimiento"]["asignado_a"] for p in pacientes):
+        responsables.append((None, SIN_ASIGNAR))
+    for uid, nombre in responsables:
+        propios = [p for p in pacientes if (p["seguimiento"]["asignado_a"] or None) == uid]
+        fila = {"trabajador_id": uid, "trabajador": nombre, "total": len(propios)}
+        fila.update({c: sum(categoria_seguimiento(p) == c for p in propios) for c in CATEGORIAS_CARGA})
+        filas.append(fila)
+    return filas
+
+
+def _inicio_periodo(dt: datetime, frecuencia: str) -> date:
+    d = dt.date()
+    return d.replace(day=1) if frecuencia == "mes" else d - timedelta(days=d.weekday())
+
+
+def _siguiente_periodo(d: date, frecuencia: str) -> date:
+    if frecuencia == "semana":
+        return d + timedelta(days=7)
+    return date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+
+
+def evolucion_altas(pacientes: list[dict], frecuencia: str = "mes",
+                    referencia: datetime | None = None) -> list[dict]:
+    """Altas que ingresaron al seguimiento por mes o semana (lunes), con riesgo alto y reingresos.
+
+    Incluye los periodos sin altas entre la primera alta y la fecha de referencia, para que la serie
+    temporal no salte meses o semanas vacíos.
+    """
+    if frecuencia not in ("mes", "semana"):
+        raise ValueError("frecuencia debe ser 'mes' o 'semana'")
+    fechas = [(a_fecha(p["fecha_alta"]), p) for p in pacientes]
+    fechas = [(f, p) for f, p in fechas if f is not None]
+    if not fechas:
+        return []
+    ref = referencia or ahora()
+    inicio = min(_inicio_periodo(f, frecuencia) for f, _ in fechas)
+    fin = max(_inicio_periodo(ref, frecuencia), max(_inicio_periodo(f, frecuencia) for f, _ in fechas))
+    filas, actual = [], inicio
+    while actual <= fin:
+        del_periodo = [p for f, p in fechas if _inicio_periodo(f, frecuencia) == actual]
+        etiqueta_ = (f"{MESES_CORTOS[actual.month - 1]} {actual.year}" if frecuencia == "mes"
+                     else f"{actual.day} {MESES_CORTOS[actual.month - 1]}")
+        filas.append({
+            "inicio": actual, "etiqueta": etiqueta_, "altas": len(del_periodo),
+            "riesgo_alto": sum(riesgo_de(p) == "Alto" for p in del_periodo),
+            "reingresos": sum(p["seguimiento"]["readmitido"] == "Sí" for p in del_periodo),
+        })
+        actual = _siguiente_periodo(actual, frecuencia)
+    return filas
+
+
+def cobertura_por_riesgo(pacientes: list[dict]) -> list[dict]:
+    """Contactados frente a pendientes por nivel de riesgo (pacientes sin evaluar quedan fuera)."""
+    filas = []
+    for nivel in NIVELES_RIESGO:
+        del_nivel = [p for p in pacientes if riesgo_de(p) == nivel]
+        hechos = sum(contactado(p) for p in del_nivel)
+        filas.append({"riesgo": nivel, "total": len(del_nivel), "contactados": hechos,
+                      "pendientes": len(del_nivel) - hechos})
+    return filas
 
 
 def resumen_equipo(pacientes: list[dict], usuarios: list[dict], referencia: datetime | None = None) -> list[dict]:
@@ -609,23 +703,23 @@ _DEMO = [
      ["Diabetes con cetoacidosis previa", "Depresión"], "Sin alergias conocidas",
      [INS_NPH, INS_RAP, MET], "tpa-02", "No contesta", None, "Pendiente", "Sin información",
      "Dos llamadas sin respuesta. Probar teléfono de un familiar."),
-    ("Juan Carlos Soto Medina", 11_502_763, "+56 9 0921 3307", 8, "Neumología",
+    ("Juan Carlos Soto Medina", 11_502_763, "+56 9 0921 3307", 16, "Neumología",
      _clinico("AfricanAmerican", "Male", "[60-70)", 1, 1, "Steady", "No", "Yes", "486", "None", "None",
               3, 41, 1, 14, 0, 0, 0, 7),
      ["EPOC", "Hipertensión arterial"], "Sulfas", [INS_NPH, MET, LOS, ("Salbutamol", "2 puff cada 6 h SOS")],
      "tpa-02", "Contactado", 90, "Retirado", "Sin información", "Contactado fuera de plazo por sobrecarga del turno."),
-    ("Gladys del Carmen Tapia Flores", 7_119_604, "+56 9 0587 1946", 33, "Medicina Interna",
+    ("Gladys del Carmen Tapia Flores", 7_119_604, "+56 9 0587 1946", 48, "Medicina Interna",
      _clinico("Caucasian", "Female", "[70-80)", 1, 3, "Up", "Ch", "Yes", "428", ">7", "None",
               8, 59, 1, 22, 1, 1, 3, 9),
      ["Insuficiencia cardiaca", "Fibrilación auricular"], "Sin alergias conocidas",
      [INS_NPH, FUR, CAR, ("Acenocumarol", "según INR")], "tpa-03", "Cerrado", 18, "Retirado", "No",
      "Completa 30 días sin reingreso. Adherente a tratamiento."),
-    ("Luis Alberto Navarro Reyes", 10_388_217, "+56 9 0473 6658", 34, "Cirugía",
+    ("Luis Alberto Navarro Reyes", 10_388_217, "+56 9 0473 6658", 72, "Cirugía",
      _clinico("Hispanic", "Male", "[50-60)", 2, 1, "No", "No", "Yes", "715", "Norm", "None",
               3, 38, 3, 12, 0, 0, 0, 5),
      ["Artrosis de rodilla"], "Sin alergias conocidas", [MET, ("Paracetamol", "1 g cada 8 h SOS")],
      "tpa-03", "Cerrado", 30, "Retirado", "No", "Recuperación sin complicaciones."),
-    ("Patricia Andrea González Silva", 13_604_552, "+56 9 0316 5524", 31, "Medicina Interna",
+    ("Patricia Andrea González Silva", 13_604_552, "+56 9 0316 5524", 58, "Medicina Interna",
      _clinico("Caucasian", "Female", "[60-70)", 1, 6, "Up", "Ch", "Yes", "584", ">8", ">300",
               10, 72, 1, 26, 3, 2, 5, 9),
      ["Insuficiencia renal aguda", "Diabetes mal controlada"], "Contraste yodado",
@@ -636,11 +730,11 @@ _DEMO = [
               6, 52, 2, 18, 0, 0, 2, 9),
      ["Cardiopatía coronaria", "Deterioro cognitivo leve"], "Sin alergias conocidas",
      [INS_NPH, MET, AAS, ATO, ENA], None, "Pendiente", None, "Pendiente", "Sin información", ""),
-    ("Ana María Espinoza Lagos", 12_047_689, "+56 9 0194 0385", 1, "Ginecología",
+    ("Ana María Espinoza Lagos", 12_047_689, "+56 9 0194 0385", 86, "Ginecología",
      _clinico("Hispanic", "Female", "[30-40)", 3, 1, "No", "No", "No", "218", "Norm", "None",
               1, 15, 1, 6, 0, 0, 0, 2),
-     ["Miomatosis uterina"], "Sin alergias conocidas", [("Ketoprofeno", "100 mg cada 12 h por 5 días")], None, "Pendiente", None,
-     "Pendiente", "Sin información", ""),
+     ["Miomatosis uterina"], "Sin alergias conocidas", [("Ketoprofeno", "100 mg cada 12 h por 5 días")],
+     "tpa-02", "Cerrado", 70, "Retirado", "No", "Completa 30 días sin reingreso. Control ginecológico al día."),
     ("Ricardo Esteban Morales Olivares", 9_215_830, "+56 9 0681 9047", 4, "Medicina Interna",
      _clinico("Caucasian", "Male", "[60-70)", 2, 1, "Steady", "No", "Yes", "682", ">7", "None",
               3, 40, 1, 13, 0, 0, 0, 7),
@@ -652,9 +746,9 @@ _DEMO = [
      _clinico("Other", "Female", "[40-50)", 3, 1, "No", "No", "Yes", "250.02", "Norm", "None",
               2, 30, 0, 8, 0, 0, 0, 4),
      ["Obesidad", "Hipotiroidismo"], "Sin alergias conocidas",
-     [MET, ("Levotiroxina", "75 mcg en ayunas")], None, "Pendiente", None, "Pendiente",
+     [MET, ("Levotiroxina", "75 mcg en ayunas")], "tpa-03", "Pendiente", None, "Pendiente",
      "Sin información", ""),
-    ("Sergio Antonio Valdés Pino", 7_904_115, "+56 9 0369 2251", 6, "Nefrología",
+    ("Sergio Antonio Valdés Pino", 7_904_115, "+56 9 0369 2251", 12, "Nefrología",
      _clinico(None, "Male", "[60-70)", 2, 1, "Steady", "No", "Yes", "403", ">7", "None",
               4, 45, 1, 16, 0, 0, 0, 8),
      ["Enfermedad renal crónica etapa 4", "Hipertensión arterial"], "AINE",
@@ -664,7 +758,12 @@ _DEMO = [
 
 
 def pacientes_demo(referencia: datetime | None = None) -> list[dict]:
-    """12 pacientes ficticios con fechas relativas a hoy, para probar el flujo completo."""
+    """12 pacientes ficticios con fechas relativas a hoy, para probar el flujo completo.
+
+    Las altas se reparten en los últimos 3 meses (0 a 86 días): los seguimientos de más de 30 días ya
+    están cerrados y los recientes quedan en estados variados, para que los gráficos mensuales y por
+    trabajador del jefe clínico se vean completos desde el primer arranque.
+    """
     hoy = (referencia or ahora()).replace(hour=11, minute=0)
     jefe = USUARIOS_DEMO[0]
     por_id = {u["id"]: u for u in USUARIOS_DEMO}

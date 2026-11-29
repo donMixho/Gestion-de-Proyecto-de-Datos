@@ -5,7 +5,8 @@ Ejecutar desde la raíz del proyecto:
     streamlit run app/streamlit_app.py
 
 Dos roles con navegación propia:
-- Jefe Clínico: menú horizontal superior (sin barra lateral) y 4 KPI ejecutivos.
+- Jefe Clínico: menú horizontal superior (sin barra lateral), 5 KPI con semáforo estricto y 3 gráficos
+  de gestión (carga por trabajador, evolución de altas y cobertura por riesgo).
   Carga altas diarias, corre el modelo, asigna pacientes y audita al equipo y al modelo.
 - Trabajador Post-Alta: menú lateral. Gestiona sus pacientes asignados, evalúa con el
   modelo y genera informes PDF.
@@ -38,9 +39,10 @@ from src.clinica import (
 )
 from src.data_prep import COLUMNAS_ENTRADA, GRUPOS_ICD9, agrupar_icd9, leer_csv
 from src.firebase_service import (
-    ESTADOS, READMISION, RETIRO_FARMACOS, ROL_JEFE, ROL_POST_ALTA, RUTA_CREDENCIALES,
-    a_fecha, ahora, calcular_kpis, clinico_para_modelo, estado_plazo, evaluar_clinico,
-    normalizar_texto, nuevo_paciente, obtener_repositorio, resumen_equipo, riesgo_de,
+    CATEGORIAS_CARGA, ESTADOS, READMISION, RETIRO_FARMACOS, ROL_JEFE, ROL_POST_ALTA, RUTA_CREDENCIALES,
+    SIN_ASIGNAR, a_fecha, ahora, calcular_kpis, carga_por_trabajador, clinico_para_modelo, cobertura_por_riesgo,
+    estado_plazo, evaluar_clinico, evolucion_altas, normalizar_texto, nuevo_paciente, obtener_repositorio,
+    resumen_equipo, riesgo_de,
 )
 try:
     from src.pdf_report import TIPOS as TIPOS_PDF, generar_informe_pdf, nombre_archivo
@@ -77,7 +79,14 @@ RIESGO_COLOR = {  # nivel -> (color, fondo, color de texto pequeño sobre el fon
 }
 AMBAR = RIESGO_COLOR["Medio"][0]
 META_RECALL = 0.75
-META_A_TIEMPO = 0.90
+META_A_TIEMPO = 0.75       # % contactados a tiempo: ≥ 75 % es favorable (verde)
+MINIMO_A_TIEMPO = 0.60     # bajo 60 % es crítico (rojo); entre ambos, neutro
+
+# Semáforo estricto de los KPI: verde = bueno, rojo = malo, negro = solo informativo.
+VERDE_OK, ROJO_CRITICO = "#15803D", "#DC2626"
+TONO_KPI = {"bueno": (VERDE_OK, "✓"), "malo": (ROJO_CRITICO, "▲"), "neutro": (TEXTO, "")}
+COLOR_CARGA = {"Riesgo alto sin contactar": ROJO_CRITICO, "Pendientes de llamada": NEUTRO,
+               "Contactados": PRIMARIO, "Cerrados": VERDE_OK}
 
 # Símbolos dibujados (SVG) para riesgo y estado: el color nunca va solo.
 _SVG = {
@@ -116,12 +125,13 @@ AYUDA = {
     "glu": "Glucosa más alta medida en sangre durante la estadía.",
 }
 AYUDA_KPI = {
-    "seguimiento": "Pacientes con seguimiento abierto (todo estado salvo Cerrado).",
-    "alto": "Pacientes abiertos cuya probabilidad supera el umbral del modelo. Plazo de contacto: 48 h.",
+    "seguimiento": "Pacientes con seguimiento abierto (todo estado salvo Cerrado). Es volumen informativo: "
+                   "no es bueno ni malo por sí solo.",
     "a_tiempo": "Pacientes contactados dentro del plazo (Alto 48 h, Medio 72 h, Bajo 7 días) sobre los "
-                "que ya debían estar contactados.",
-    "readm": "Evitadas: pacientes de riesgo alto que cerraron 30 días sin reingreso tras el seguimiento "
-             "(no prueba causalidad). Detectadas: reingresos que el modelo había marcado en riesgo alto.",
+                "que ya debían estar contactados. Verde desde 75 %, rojo bajo 60 %.",
+    "alto": "Pacientes abiertos de riesgo alto que aún no reciben la llamada. Plazo de contacto: 48 h.",
+    "cerrados": "Seguimientos cerrados a 30 días en que el paciente no volvió a hospitalizarse.",
+    "reingresos": "Pacientes con reingreso hospitalario confirmado antes de 30 días.",
 }
 
 VISTAS_JEFE = ["Resumen y KPIs", "Asignación de Pacientes", "Auditoría del Equipo"]
@@ -162,11 +172,13 @@ h1 {{ margin-bottom: 0.2rem; }}
 
 /* Tarjetas KPI */
 .kpi {{ background: {TARJETA}; border: 1px solid {BORDE}; border-radius: 12px; padding: 16px 18px 14px;
-  min-height: 11.9rem; }}
-.kpi .lbl {{ color: {TEXTO_2}; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; }}
+  min-height: 10.4rem; }}
+.kpi .lbl {{ color: {TEXTO}; font-size: 0.86rem; font-weight: 600; display: flex; gap: 6px; align-items: center; }}
+.kpi .lbl .ayuda {{ color: {TEXTO}; }}
 .kpi .val {{ color: {TEXTO}; font-size: 2rem; font-weight: 700; line-height: 1.15; margin-top: 4px;
-  letter-spacing: -0.02em; }}
-.kpi .sub {{ color: {TEXTO_2}; font-size: 0.82rem; margin-top: 2px; }}
+  letter-spacing: -0.02em; display: flex; gap: 8px; align-items: baseline; }}
+.kpi .val .sim {{ font-size: 1.15rem; }}
+.kpi .sub {{ color: {TEXTO}; font-size: 0.82rem; margin-top: 2px; }}
 .kpi .est {{ font-size: 0.85rem; font-weight: 600; margin-top: 8px; display: flex; gap: 6px; align-items: center; }}
 .ayuda {{ color: {TEXTO_2}; cursor: help; display: inline-flex; }}
 
@@ -359,17 +371,26 @@ def _config_columnas() -> dict:
                                                             format="percent", width="small")}
 
 
-def _kpi(etiqueta_txt: str, valor: str, sub: str = "", estado: tuple | None = None, ayuda: str = "") -> None:
+def _kpi(etiqueta_txt: str, valor: str, sub: str = "", tono: str = "neutro", estado: str = "",
+         ayuda: str = "") -> None:
+    """Tarjeta KPI con semáforo estricto.
+
+    tono 'neutro': solo texto negro (volumen informativo, sin símbolo ni color).
+    tono 'bueno':  valor y estado en verde #15803D con ✓.
+    tono 'malo':   valor y estado en rojo #DC2626 con ▲.
+    """
+    if tono not in TONO_KPI:
+        raise ValueError(f"tono de KPI inválido: {tono!r}; use uno de {sorted(TONO_KPI)}")
+    color, simbolo = TONO_KPI[tono]
     tip = ""
     if ayuda:
         a = html.escape(ayuda, quote=True)
         tip = f"<span class='ayuda' title='{a}' aria-label='{a}' tabindex='0'>{_svg('info', 14)}</span>"
-    est = ""
-    if estado:
-        nivel, texto = estado
-        est = (f"<div class='est' style='color:{RIESGO_COLOR[nivel][0]}'>{_svg(nivel, 15)}"
-               f"<span>{texto}</span></div>")
-    st.markdown(f"<div class='kpi'><div class='lbl'>{etiqueta_txt}{tip}</div><div class='val'>{valor}</div>"
+    sim = f"<span class='sim' aria-hidden='true'>{simbolo}</span>" if simbolo else ""
+    est = (f"<div class='est' style='color:{color}'><span aria-hidden='true'>{simbolo}</span>"
+           f"<span>{estado}</span></div>") if estado and tono != "neutro" else ""
+    st.markdown(f"<div class='kpi kpi-{tono}'><div class='lbl'>{etiqueta_txt}{tip}</div>"
+                f"<div class='val' style='color:{color}'>{sim}<span>{valor}</span></div>"
                 f"<div class='sub'>{sub}</div>{est}</div>", unsafe_allow_html=True)
 
 
@@ -601,34 +622,189 @@ def encabezado_jefe(usuario: dict) -> str:
     return st.radio("Navegación", VISTAS_JEFE, horizontal=True, label_visibility="collapsed", key="nav_jefe")
 
 
+def tono_a_tiempo(pct: float | None) -> str:
+    """Verde desde la meta (75 %), rojo bajo el mínimo (60 %), negro entre ambos o sin datos."""
+    if pct is None:
+        return "neutro"
+    return "bueno" if pct >= META_A_TIEMPO else "malo" if pct < MINIMO_A_TIEMPO else "neutro"
+
+
+def _plural(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
+
+
 def kpis_jefe(pacientes: list[dict], ref: datetime) -> None:
     k = calcular_kpis(pacientes, ref)
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        _kpi("Total pacientes en seguimiento", _n(k["en_seguimiento"]), "con seguimiento abierto",
-             ("Medio", f"{k['sin_asignar']} sin asignar") if k["sin_asignar"] else ("Bajo", "Todos asignados"),
-             AYUDA_KPI["seguimiento"])
+    c1, c2, c3, c4, c5 = st.columns(5)
+    with c1:  # volumen: neutro, solo negro
+        _kpi("Total pacientes en seguimiento", _n(k["en_seguimiento"]),
+             f"{_plural(k['sin_asignar'], 'sin responsable', 'sin responsable')} · {k['cerrados']} cerrados",
+             ayuda=AYUDA_KPI["seguimiento"])
     with c2:
-        _kpi("Pacientes en riesgo Alto", _n(k["riesgo_alto"]), f"de {_n(k['en_seguimiento'])} en seguimiento",
-             ("Alto", "Contacto en 48 h") if k["riesgo_alto"] else ("Bajo", "Sin casos de riesgo alto"),
-             AYUDA_KPI["alto"])
+        pct, tono = k["pct_a_tiempo"], tono_a_tiempo(k["pct_a_tiempo"])
+        estado = {"bueno": f"Cumple la meta de {_pct(META_A_TIEMPO, 0)}",
+                  "malo": f"Bajo el mínimo de {_pct(MINIMO_A_TIEMPO, 0)}"}.get(tono, "")
+        sub = (f"{k['contactados_a_tiempo']} de {k['contactos_exigibles']} con plazo exigible"
+               if pct is not None else "Aún no vence ningún plazo de contacto")
+        if tono == "neutro" and pct is not None:
+            sub += f" · meta {_pct(META_A_TIEMPO, 0)}"
+        _kpi("% contactados a tiempo", _pct(pct, 0), sub, tono, estado, AYUDA_KPI["a_tiempo"])
     with c3:
-        _kpi("% contactados a tiempo", _pct(k["pct_a_tiempo"], 0),
-             f"{k['contactados_a_tiempo']} de {k['contactos_exigibles']} con plazo exigible · meta "
-             f"{_pct(META_A_TIEMPO, 0)}",
-             ("Alto", f"{k['vencidos']} vencidos sin contacto") if k["vencidos"] else ("Bajo", "Sin plazos vencidos"),
-             AYUDA_KPI["a_tiempo"])
+        n = k["alto_sin_contactar"]
+        _kpi("Riesgo alto sin contactar", _n(n), "abiertos, plazo de contacto 48 h",
+             "malo" if n else "bueno", "Llamar hoy" if n else "Todos contactados", AYUDA_KPI["alto"])
     with c4:
-        n_re = k["readmitidos"]
-        _kpi("Readmisiones evitadas / detectadas", f"{k['evitadas']} / {k['detectadas']}",
-             "alto riesgo sin reingreso / reingresos alertados",
-             ("Medio", f"{n_re} reingreso{'s' if n_re != 1 else ''} registrado{'s' if n_re != 1 else ''}")
-             if n_re else None, AYUDA_KPI["readm"])
+        n = k["cerrados_sin_reingreso"]
+        _kpi("Cerrados sin reingreso", _n(n), f"de {k['cerrados']} seguimientos cerrados",
+             "bueno" if n else "neutro", "30 días sin volver" if n else "", AYUDA_KPI["cerrados"])
+    with c5:
+        n = k["readmitidos"]
+        _kpi("Reingresos confirmados", _n(n), "antes de 30 días", "malo" if n else "bueno",
+             _plural(k["detectadas"], "alertado por el modelo", "alertados por el modelo") if n else "Sin reingresos",
+             AYUDA_KPI["reingresos"])
     st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# Gráficos del dashboard del jefe (Plotly, exploración solo con tooltips)
+# ---------------------------------------------------------------------------
+def _hallazgo_carga(filas: list[dict]) -> str:
+    if not filas:
+        return "Aún no hay pacientes en seguimiento"
+    peor = max(filas, key=lambda f: (f["Riesgo alto sin contactar"], f["Pendientes de llamada"]))
+    n = peor["Riesgo alto sin contactar"]
+    if n:
+        casos = _plural(n, "caso de riesgo alto sin contactar", "casos de riesgo alto sin contactar")
+        if peor["trabajador"] == SIN_ASIGNAR:
+            return f"Hay {casos} sin responsable: asígnelos primero"
+        return f"{peor['trabajador']} acumula {casos}: evalúe reasignar"
+    mayor = max(filas, key=lambda f: f["Pendientes de llamada"])
+    if mayor["Pendientes de llamada"]:
+        return (f"Sin riesgo alto pendiente; {mayor['trabajador']} tiene la mayor cola "
+                f"({_plural(mayor['Pendientes de llamada'], 'llamada', 'llamadas')})")
+    return "Sin llamadas pendientes: el equipo está al día"
+
+
+def _grafico_carga(filas: list[dict]) -> go.Figure:
+    nombres = [f["trabajador"] for f in filas]
+    fig = go.Figure()
+    for cat in CATEGORIAS_CARGA:
+        valores = [f[cat] for f in filas]
+        fig.add_trace(go.Bar(
+            y=nombres, x=valores, name=cat, orientation="h",
+            marker=dict(color=COLOR_CARGA[cat], line=dict(color=TARJETA, width=1)),
+            text=[v if v else "" for v in valores], textposition="inside", insidetextanchor="middle",
+            textfont=dict(color=TEXTO if cat == "Pendientes de llamada" else TARJETA, size=13),
+            hovertemplate=f"{cat}: %{{x}}<extra></extra>"))
+    total_max = max((f["total"] for f in filas), default=0)
+    fig.add_trace(go.Scatter(  # total al final de cada barra
+        y=nombres, x=[f["total"] for f in filas], mode="text", text=[f"  {f['total']}" for f in filas],
+        textposition="middle right", textfont=dict(color=TEXTO_2, size=12), hoverinfo="skip", showlegend=False))
+    fig.update_layout(barmode="stack", bargap=0.38, hovermode="y unified")
+    fig.update_xaxes(title=dict(text="Pacientes", font=dict(color=TEXTO_2, size=12)), dtick=1 if total_max <= 10 else None,
+                     range=[0, total_max * 1.15 + 0.5], showgrid=True)
+    fig.update_yaxes(autorange="reversed", automargin=True, showgrid=False)
+    fig = _estilo(fig, alto=150 + 52 * max(len(filas), 1))
+    fig.update_layout(legend=dict(orientation="h", y=-0.28, x=0, traceorder="normal"))
+    return fig
+
+
+def _hallazgo_evolucion(periodos: list[dict], frecuencia: str) -> str:
+    if not any(p["altas"] for p in periodos):
+        return "Sin altas registradas en el periodo"
+    pico = max(periodos, key=lambda p: (p["altas"], p["inicio"]))
+    unidad = "La semana del" if frecuencia == "semana" else "En"
+    texto = (f"{unidad} {pico['etiqueta']} ingresaron {_plural(pico['altas'], 'alta', 'altas')}, "
+             f"{pico['riesgo_alto']} de riesgo alto")
+    reingresos = sum(p["reingresos"] for p in periodos)
+    return texto + (f" · {_plural(reingresos, 'reingreso confirmado', 'reingresos confirmados')}" if reingresos else "")
+
+
+def _grafico_evolucion(periodos: list[dict]) -> go.Figure:
+    x = [p["etiqueta"] for p in periodos]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=x, y=[p["altas"] for p in periodos], name="Altas ingresadas al seguimiento",
+        marker=dict(color=PRIMARIO, cornerradius=4), width=0.55,
+        customdata=[p["reingresos"] for p in periodos],
+        hovertemplate="Altas: %{y}<br>Reingresos confirmados: %{customdata}<extra></extra>"))
+    fig.add_trace(go.Scatter(
+        x=x, y=[p["riesgo_alto"] for p in periodos], name="Riesgo alto", mode="lines+markers",
+        line=dict(color=ROJO_CRITICO, width=2.5), marker=dict(size=8, symbol="triangle-up", color=ROJO_CRITICO),
+        hovertemplate="Riesgo alto: %{y}<extra></extra>"))
+    tope = max((max(p["altas"], p["riesgo_alto"]) for p in periodos), default=0)
+    fig.update_layout(hovermode="x unified")
+    fig.update_yaxes(title=dict(text="Pacientes", font=dict(color=TEXTO_2, size=12)), rangemode="tozero",
+                     dtick=1 if tope <= 10 else None, range=[0, tope * 1.15 + 0.5])
+    fig.update_xaxes(type="category", showgrid=False)
+    return _estilo(fig, alto=330)
+
+
+def _hallazgo_cobertura(filas: list[dict]) -> str:
+    alto = next((f for f in filas if f["riesgo"] == "Alto"), None)
+    if not alto or not alto["total"]:
+        return "Aún no hay pacientes evaluados en riesgo alto"
+    if alto["pendientes"]:
+        return f"Riesgo alto: {alto['pendientes']} de {alto['total']} pacientes siguen sin contacto"
+    return f"Los {alto['total']} pacientes de riesgo alto ya fueron contactados"
+
+
+def _grafico_cobertura(filas: list[dict]) -> go.Figure:
+    niveles = [f["riesgo"] for f in filas]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=niveles, y=[f["contactados"] for f in filas], name="Contactados",
+        marker=dict(color=PRIMARIO, cornerradius=4), text=[f["contactados"] for f in filas],
+        textposition="outside", textfont=dict(color=TEXTO),
+        customdata=[f["total"] for f in filas], hovertemplate="Contactados: %{y} de %{customdata}<extra></extra>"))
+    fig.add_trace(go.Bar(
+        x=niveles, y=[f["pendientes"] for f in filas], name="Pendientes (rojo en riesgo alto)",
+        marker=dict(color=[ROJO_CRITICO if n == "Alto" else NEUTRO for n in niveles], cornerradius=4),
+        text=[f["pendientes"] for f in filas], textposition="outside", textfont=dict(color=TEXTO),
+        customdata=[f["total"] for f in filas], hovertemplate="Pendientes: %{y} de %{customdata}<extra></extra>"))
+    alto = next((f for f in filas if f["riesgo"] == "Alto"), None)
+    tope = max((max(f["contactados"], f["pendientes"]) for f in filas), default=0)
+    if alto and alto["pendientes"]:
+        fig.add_annotation(x="Alto", y=max(alto["contactados"], alto["pendientes"]) + tope * 0.18 + 0.6,
+                           text=f"<b>▲ Brecha: {alto['pendientes']} sin contacto</b>", showarrow=False,
+                           font=dict(color=ROJO_CRITICO, size=13))
+    fig.update_layout(barmode="group", bargap=0.35, bargroupgap=0.08, hovermode="x unified")
+    fig.update_yaxes(title=dict(text="Pacientes", font=dict(color=TEXTO_2, size=12)),
+                     dtick=1 if tope <= 10 else None, range=[0, tope * 1.45 + 1])
+    fig.update_xaxes(type="category", showgrid=False, title=dict(text="Nivel de riesgo", font=dict(color=TEXTO_2, size=12)))
+    return _estilo(fig, alto=330)
+
+
+def dashboard_jefe(pacientes: list[dict], ref: datetime) -> None:
+    """Los 3 gráficos de gestión. Único control de la vista: Por mes / Por semana."""
+    if not pacientes:
+        st.info("Aún no hay pacientes registrados. Cargue las altas del día en Asignación de Pacientes.")
+        return
+    g1, g3 = st.columns([1.25, 1], gap="large")
+    with g1:
+        filas = carga_por_trabajador(pacientes, repo().listar_usuarios())
+        _titulo(_hallazgo_carga(filas), "Casos por trabajador post-alta · pase el mouse para ver el detalle")
+        _mostrar(_grafico_carga(filas))
+    with g3:
+        cobertura = cobertura_por_riesgo(pacientes)
+        _titulo(_hallazgo_cobertura(cobertura), "Contactados frente a pendientes por nivel de riesgo")
+        _mostrar(_grafico_cobertura(cobertura))
+    periodo = st.session_state.get("periodo_evolucion", "Por mes")
+    frecuencia = "semana" if periodo == "Por semana" else "mes"
+    periodos = evolucion_altas(pacientes, frecuencia, ref)
+    t1, t2 = st.columns([4, 1.4], vertical_alignment="bottom")
+    with t1:
+        _titulo(_hallazgo_evolucion(periodos, frecuencia),
+                f"Altas que ingresaron al seguimiento y casos de riesgo alto, {periodo.lower()}")
+    with t2:
+        st.radio("Agrupar", ["Por mes", "Por semana"], horizontal=True, label_visibility="collapsed",
+                 key="periodo_evolucion")
+    _mostrar(_grafico_evolucion(periodos))
 
 
 def vista_resumen(pacientes: list[dict], ref: datetime) -> None:
     nombres = _nombres_usuarios()
+    dashboard_jefe(pacientes, ref)
     abiertos = [p for p in pacientes if p["seguimiento"]["estado"] != "Cerrado"]
     criticos = [p for p in abiertos if estado_plazo(p, ref) == "Vencido"
                 or (riesgo_de(p) == "Alto" and not p["seguimiento"]["asignado_a"])]
@@ -640,22 +816,17 @@ def vista_resumen(pacientes: list[dict], ref: datetime) -> None:
     else:
         st.success("No hay plazos vencidos ni pacientes de riesgo alto sin responsable.")
 
-    _seccion("Pacientes en seguimiento", "Ordenados por urgencia de contacto.")
-    f1, f2, f3 = st.columns(3)
-    riesgos = f1.multiselect("Riesgo", ["Alto", "Medio", "Bajo"], default=["Alto", "Medio", "Bajo"])
-    estados = f2.multiselect("Estado", ESTADOS, default=[e for e in ESTADOS if e != "Cerrado"])
-    opciones_resp = ["Todos", "Sin asignar"] + [u["nombre"] for u in repo().trabajadores()]
-    responsable = f3.selectbox("Responsable", opciones_resp)
-    filtrados = [p for p in pacientes if (riesgo_de(p) or "Sin evaluar") in riesgos + ["Sin evaluar"]
-                 and p["seguimiento"]["estado"] in estados]
-    df = _tabla_pacientes(filtrados, ref, nombres)
-    if responsable != "Todos" and len(df):
-        df = df[df["Responsable"] == responsable]
-    if df.empty:
-        st.info("Ningún paciente coincide con los filtros. Amplíe el riesgo, el estado o el responsable.")
-    else:
+    _seccion("Pacientes en seguimiento", "Seguimientos abiertos ordenados por urgencia de contacto. "
+             "Haga clic en el encabezado de una columna para reordenar.")
+    if abiertos:
+        df = _tabla_pacientes(abiertos, ref, nombres)
         st.dataframe(_estilo_riesgo(df), width="stretch", hide_index=True, column_config=_config_columnas())
+    else:
+        st.info("No hay seguimientos abiertos.")
 
+
+def _reportes(pacientes: list[dict], ref: datetime) -> None:
+    nombres = _nombres_usuarios()
     reporte = pd.DataFrame([{
         "id": p["id"], "nombre": p["nombre"], "rut": p["rut"], "telefono": p["telefono"],
         "fecha_alta": p["fecha_alta"], "servicio_alta": p.get("servicio_alta", ""),
@@ -887,6 +1058,8 @@ def vista_auditoria(pacientes: list[dict], ref: datetime, umbral: float) -> None
             st.dataframe(df, width="stretch", hide_index=True)
         else:
             st.info("Sin actividad registrada.")
+        if pacientes:
+            _reportes(pacientes, ref)
     with tab_modelo:
         vista_metricas(umbral)
 
@@ -995,14 +1168,15 @@ def vista_metricas(umbral_optimo: float) -> None:
     m = _metricas_en_umbral(y, test["proba_xgboost"].to_numpy(), umbral)
     k1, k2, k3, k4 = st.columns(4)
     with k1:
-        _kpi("Recall", _pct(m["recall"]), "readmisiones detectadas",
-             ("Bajo", "Cumple la meta ≥ 75 %") if m["recall"] >= META_RECALL else ("Alto", "Bajo la meta ≥ 75 %"))
+        cumple = m["recall"] >= META_RECALL
+        _kpi("Recall", _pct(m["recall"]), "readmisiones detectadas", "bueno" if cumple else "malo",
+             f"{'Cumple' if cumple else 'Bajo'} la meta ≥ {_pct(META_RECALL, 0)}")
     with k2:
-        _kpi("Precision", _pct(m["precision"]), "alertas que son reales")
+        _kpi("Precision", _pct(m["precision"]), "alertas que son reales", "neutro")
     with k3:
-        _kpi("F2", _dec(m["f2"], 3), "prioriza el Recall")
+        _kpi("F2", _dec(m["f2"], 3), "prioriza el Recall", "neutro")
     with k4:
-        _kpi("No detectados", _n(m["fn"]), "falsos negativos")
+        _kpi("No detectados", _n(m["fn"]), "falsos negativos", "neutro")
 
     st.markdown("<div style='height:1.2rem'></div>", unsafe_allow_html=True)
     col_cm, col_pr = st.columns(2, gap="large")

@@ -1,6 +1,6 @@
 """
 Gráficos ejecutivos (PNG, 300 DPI, 16:9) para la presentación del proyecto de
-readmisión hospitalaria <30 días. Se guardan en reports/graficos_ppt/.
+readmisión hospitalaria <30 días. Se guardan en evidencia/graficos_ppt/.
 
 Todas las cifras salen de artefactos reales del proyecto, nunca de constantes:
   - models/metrics_report.json y models/optimal_threshold.json
@@ -66,7 +66,7 @@ from src.train import umbral_optimo_f2
 
 DIR_MODELOS = RAIZ / "models"
 RUTA_HORAS = RAIZ / "data" / "control_horas_semana12.json"
-DIR_SALIDA = RAIZ / "reports" / "graficos_ppt"
+DIR_SALIDA = RAIZ / "evidencia" / "graficos_ppt"
 
 # ---------------------------------------------------------------------------
 # Paleta semántica (coherente con app/streamlit_app.py)

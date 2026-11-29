@@ -4,7 +4,7 @@
 **Equipo:** Leandro Ruiz · Miguel Tropa · Maicol Hernández · Francisco Moya
 **Versión:** noviembre de 2026 · cifras verificadas contra `models/metrics_report.json`
 
-Esta guía reúne lo que el equipo necesita para la defensa: las cifras oficiales, la evaluación financiera, la matriz de riesgos, el guion de 10 minutos y respuestas modelo para las preguntas cruzadas. Toda cifra del modelo proviene de los artefactos de `models/` y coincide con el notebook `Gestion_Proyecto_Datos.ipynb`, la app y los gráficos de `reports/graficos_ppt/`. Las cifras marcadas como **supuesto** no salen de los datos y deben validarse antes de presentarlas como hechos.
+Esta guía reúne lo que el equipo necesita para la defensa: las cifras oficiales, la evaluación financiera, la matriz de riesgos, el guion de 10 minutos y respuestas modelo para las preguntas cruzadas. Toda cifra del modelo proviene de los artefactos de `models/` y coincide con el notebook `Gestion_Proyecto_Datos.ipynb`, la app y los gráficos de `evidencia/graficos_ppt/`. Las cifras marcadas como **supuesto** no salen de los datos y deben validarse antes de presentarlas como hechos.
 
 ### Mapa de la pauta oficial SCY1102
 
@@ -75,7 +75,7 @@ Esta guía reúne lo que el equipo necesita para la defensa: las cifras oficiale
 | T5 Evaluación / App | 15 | 15 | 0 |
 | **Total** | **115** | **130** | **+15 HH = $375.000**, cubiertos por la contingencia de 17,25 HH ($431.250) |
 
-> T3-T5 se registraron sin desviación (real = plan). Gráfico: `reports/graficos_ppt/02_control_horas_semana12.png`.
+> T3-T5 se registraron sin desviación (real = plan). Gráfico: `evidencia/graficos_ppt/02_control_horas_semana12.png`.
 
 **Lectura:** el proyecto terminó dentro del presupuesto ($3.250.000 de $3.306.250). La limpieza tomó más de lo planificado por la cantidad de datos faltantes y códigos especiales (sección 2, riesgos T2 y T3). Lección para el próximo proyecto: reservar la contingencia principalmente para la preparación de datos.
 
@@ -430,7 +430,7 @@ Códigos oficiales del documento de requerimientos de la Semana 6. Las pruebas c
 ```bash
 python -m src.train                  # entrena y regenera models/ (≈ 1 minuto)
 python -m pytest                     # 61 pruebas automatizadas
-python src/generar_graficos_ppt.py   # 7 gráficos PNG 300 DPI en reports/graficos_ppt/
+python src/generar_graficos_ppt.py   # 7 gráficos PNG 300 DPI en evidencia/graficos_ppt/
 streamlit run app/streamlit_app.py   # app web (http://localhost:8501)
 ```
 

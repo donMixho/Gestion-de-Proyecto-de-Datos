@@ -12,6 +12,7 @@ matplotlib>=3.8   # gráficos de la presentación (src/generar_graficos_ppt.py) 
 # Desarrollo y evaluación (la app no los necesita)
 pytest>=8         # pruebas automatizadas: python -m pytest
 ipykernel>=6      # ejecutar los notebooks (*.ipynb) con este entorno
+python-pptx>=1.0  # presentación EFT en PowerPoint (src/generar_ppt_eft.py)
 
 # Fase 2: informe clínico PDF por paciente (src/pdf_report.py)
 fpdf2>=2.8

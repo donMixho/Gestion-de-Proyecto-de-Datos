@@ -58,15 +58,15 @@ def test_buscar_por_nombre_sin_tildes_rut_e_id(repo):
 
 
 def test_asignar_y_actualizar_seguimiento_deja_bitacora(repo):
-    p = repo.asignar("P2-0009", TPA_1["id"], JEFE)
+    p = repo.asignar("P2-0008", TPA_1["id"], JEFE)
     assert p["seguimiento"]["asignado_a"] == TPA_1["id"]
-    p = repo.actualizar_seguimiento("P2-0009", {"llamada_realizada": True, "retiro_farmacos": "Retirado",
+    p = repo.actualizar_seguimiento("P2-0008", {"llamada_realizada": True, "retiro_farmacos": "Retirado",
                                                 "observaciones": "Sin síntomas"}, TPA_1, "Control el lunes")
     seg = p["seguimiento"]
     assert seg["fecha_contacto"] and seg["estado"] == "Contactado" and seg["retiro_farmacos"] == "Retirado"
     ultima = p["bitacora"][-1]
     assert ultima["autor_id"] == TPA_1["id"] and "Control el lunes" in ultima["detalle"]
-    assert repo.obtener_paciente("P2-0009")["seguimiento"]["observaciones"] == "Sin síntomas"  # persistido
+    assert repo.obtener_paciente("P2-0008")["seguimiento"]["observaciones"] == "Sin síntomas"  # persistido
 
 
 def test_post_alta_no_modifica_pacientes_ajenos(repo):
@@ -105,6 +105,103 @@ def test_kpis_y_resumen_del_equipo_cuadran():
     equipo = resumen_equipo(pacientes, USUARIOS_DEMO)
     assert [f["trabajador_id"] for f in equipo] == ["tpa-01", "tpa-02", "tpa-03"]
     assert sum(f["asignados"] for f in equipo) == sum(bool(p["seguimiento"]["asignado_a"]) for p in pacientes)
+
+
+def test_demo_reparte_altas_en_los_ultimos_tres_meses_con_estados_variados():
+    ref = datetime(2026, 11, 29, 15, 0)
+    pacientes = pacientes_demo(ref)
+    dias = [(ref - a_fecha(p["fecha_alta"])).days for p in pacientes]
+    assert min(dias) == 0 and 80 <= max(dias) <= 92          # cubre ~3 meses hacia atrás
+    meses = {a_fecha(p["fecha_alta"]).strftime("%Y-%m") for p in pacientes}
+    assert len(meses) >= 3
+    assert {p["seguimiento"]["estado"] for p in pacientes} == set(fs.ESTADOS)
+    for p, d in zip(pacientes, dias):  # un seguimiento de más de 30 días ya debe estar cerrado
+        if d > 30:
+            assert p["seguimiento"]["estado"] == "Cerrado"
+    # cada trabajador tiene casos y hay al menos un paciente sin responsable
+    asignados = {p["seguimiento"]["asignado_a"] for p in pacientes}
+    assert {"tpa-01", "tpa-02", "tpa-03", None} <= asignados
+
+
+def _paciente_prueba(riesgo, estado="Pendiente", contacto=False, asignado=None, readmitido="Sin información",
+                     alta="2026-11-20T10:00:00"):
+    p = nuevo_paciente("Paciente Prueba", "1-9", "+56 9 0000 0000", {}, fecha_alta=alta,
+                       ml={"riesgo": riesgo, "probabilidad": 0.5} if riesgo else None)
+    p["seguimiento"].update(estado=estado, asignado_a=asignado, readmitido=readmitido,
+                            fecha_contacto="2026-11-21T10:00:00" if contacto else None)
+    return p
+
+
+def test_kpis_del_semaforo():
+    pacientes = [
+        _paciente_prueba("Alto"),                                        # riesgo alto sin contactar
+        _paciente_prueba("Alto", "Contactado", contacto=True),
+        _paciente_prueba("Medio", "Cerrado", contacto=True, readmitido="No"),
+        _paciente_prueba("Alto", "Cerrado", contacto=True, readmitido="Sí"),
+    ]
+    k = calcular_kpis(pacientes, datetime(2026, 11, 29))
+    assert k["alto_sin_contactar"] == 1
+    assert k["cerrados"] == 2 and k["cerrados_sin_reingreso"] == 1
+    assert k["readmitidos"] == 1
+    k0 = calcular_kpis(pacientes[1:], datetime(2026, 11, 29))
+    assert k0["alto_sin_contactar"] == 0
+
+
+def test_carga_por_trabajador_clasifica_cada_caso_una_vez():
+    pacientes = [
+        _paciente_prueba("Alto", asignado="tpa-01"),
+        _paciente_prueba("Bajo", asignado="tpa-01"),
+        _paciente_prueba("Medio", "Contactado", contacto=True, asignado="tpa-02"),
+        _paciente_prueba("Bajo", "Cerrado", contacto=True, asignado="tpa-02", readmitido="No"),
+        _paciente_prueba("Alto"),
+    ]
+    filas = {f["trabajador"]: f for f in fs.carga_por_trabajador(pacientes, USUARIOS_DEMO)}
+    assert list(filas) == ["Javiera Rojas", "Matías Soto", "Camila Herrera", fs.SIN_ASIGNAR]
+    assert filas["Javiera Rojas"]["Riesgo alto sin contactar"] == 1
+    assert filas["Javiera Rojas"]["Pendientes de llamada"] == 1
+    assert filas["Matías Soto"]["Contactados"] == 1 and filas["Matías Soto"]["Cerrados"] == 1
+    assert filas[fs.SIN_ASIGNAR]["Riesgo alto sin contactar"] == 1
+    for f in filas.values():
+        assert sum(f[c] for c in fs.CATEGORIAS_CARGA) == f["total"]
+    assert sum(f["total"] for f in filas.values()) == len(pacientes)
+    sin_huérfanos = fs.carga_por_trabajador(pacientes[:4], USUARIOS_DEMO)
+    assert fs.SIN_ASIGNAR not in [f["trabajador"] for f in sin_huérfanos]
+
+
+def test_evolucion_altas_por_mes_y_semana_rellena_periodos_vacios():
+    pacientes = [
+        _paciente_prueba("Alto", alta="2026-09-03T10:00:00", readmitido="Sí"),
+        _paciente_prueba("Bajo", alta="2026-11-24T10:00:00"),
+        _paciente_prueba("Alto", alta="2026-11-27T10:00:00"),
+    ]
+    ref = datetime(2026, 11, 29, 12, 0)
+    meses = fs.evolucion_altas(pacientes, "mes", ref)
+    assert [m["etiqueta"] for m in meses] == ["sep 2026", "oct 2026", "nov 2026"]
+    assert [m["altas"] for m in meses] == [1, 0, 2]
+    assert [m["riesgo_alto"] for m in meses] == [1, 0, 1]
+    assert [m["reingresos"] for m in meses] == [1, 0, 0]
+    semanas = fs.evolucion_altas(pacientes, "semana", ref)
+    assert semanas[0]["inicio"].weekday() == 0 and semanas[0]["etiqueta"] == "31 ago"
+    assert semanas[-1]["etiqueta"] == "23 nov" and semanas[-1]["altas"] == 2
+    assert sum(s["altas"] for s in semanas) == 3
+    assert all((b["inicio"] - a["inicio"]).days == 7 for a, b in zip(semanas, semanas[1:]))
+    assert fs.evolucion_altas([], "mes", ref) == []
+    with pytest.raises(ValueError):
+        fs.evolucion_altas(pacientes, "dia", ref)
+
+
+def test_cobertura_por_riesgo_separa_contactados_y_pendientes():
+    pacientes = [
+        _paciente_prueba("Alto"), _paciente_prueba("Alto"),
+        _paciente_prueba("Alto", "Contactado", contacto=True),
+        _paciente_prueba("Medio", "Cerrado"),          # cerrado cuenta como contactado
+        _paciente_prueba(None),                         # sin evaluar: fuera del gráfico
+    ]
+    filas = {f["riesgo"]: f for f in fs.cobertura_por_riesgo(pacientes)}
+    assert list(filas) == ["Bajo", "Medio", "Alto"]
+    assert (filas["Alto"]["contactados"], filas["Alto"]["pendientes"]) == (1, 2)
+    assert (filas["Medio"]["contactados"], filas["Medio"]["pendientes"]) == (1, 0)
+    assert filas["Bajo"]["total"] == 0
 
 
 @pytest.mark.parametrize("tipo", list(TIPOS))
@@ -267,8 +364,8 @@ def test_firestore_que_falla_en_plena_sesion_cambia_a_local(tmp_path, caplog):
     # El resto de operaciones sigue funcionando sobre el JSON local.
     assert r.obtener_paciente("P2-0001")["id"] == "P2-0001"
     assert len(r.listar_pacientes(asignado_a=TPA_1["id"])) >= 1
-    p = r.asignar("P2-0009", TPA_1["id"], JEFE)
-    assert RepositorioLocal(tmp_path / "respaldo.json").obtener_paciente("P2-0009")["seguimiento"][
+    p = r.asignar("P2-0008", TPA_1["id"], JEFE)
+    assert RepositorioLocal(tmp_path / "respaldo.json").obtener_paciente("P2-0008")["seguimiento"][
         "asignado_a"] == TPA_1["id"] == p["seguimiento"]["asignado_a"]
 
 

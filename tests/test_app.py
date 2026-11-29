@@ -66,12 +66,59 @@ def test_vistas_del_jefe_cargan_sin_errores(vista):
     assert at.radio(key="nav_jefe").options == VISTAS_JEFE
 
 
-def test_jefe_ve_las_cuatro_tarjetas_kpi():
+KPIS_JEFE = ("Total pacientes en seguimiento", "% contactados a tiempo", "Riesgo alto sin contactar",
+             "Cerrados sin reingreso", "Reingresos confirmados")
+
+
+def _html(at: AppTest) -> str:
+    return " ".join(m.value for m in at.markdown)
+
+
+def test_jefe_ve_las_cinco_tarjetas_kpi_con_semaforo():
     at = _abrir_jefe()
-    html = " ".join(m.value for m in at.markdown)
-    for kpi in ("Total pacientes en seguimiento", "Pacientes en riesgo Alto", "% contactados a tiempo",
-                "Readmisiones evitadas / detectadas"):
+    html = _html(at)
+    for kpi in KPIS_JEFE:
         assert kpi in html
+    # El total en seguimiento es volumen informativo: tarjeta neutra, solo texto negro y sin símbolo.
+    tarjeta_total = next(m.value for m in at.markdown if "Total pacientes en seguimiento" in m.value)
+    assert "kpi-neutro" in tarjeta_total
+    assert "#15803D" not in tarjeta_total and "#DC2626" not in tarjeta_total
+    assert "✓" not in tarjeta_total and "▲" not in tarjeta_total
+    # Datos de demostración: hay riesgo alto sin contactar (rojo ▲) y cierres sin reingreso (verde ✓).
+    alto = next(m.value for m in at.markdown if "Riesgo alto sin contactar" in m.value and "kpi" in m.value)
+    assert "kpi-malo" in alto and "#DC2626" in alto and "▲" in alto
+    cerrados = next(m.value for m in at.markdown if "Cerrados sin reingreso" in m.value)
+    assert "kpi-bueno" in cerrados and "#15803D" in cerrados and "✓" in cerrados
+
+
+def test_auditoria_del_modelo_usa_el_semaforo_de_kpi():
+    """Regresión: vista_metricas pasaba la tupla antigua (nivel, texto) a _kpi y lanzaba KeyError."""
+    at = _abrir_jefe("Auditoría del Equipo")
+    _sin_errores(at)
+    recall = next(m.value for m in at.markdown if "readmisiones detectadas" in m.value and "kpi" in m.value)
+    assert "kpi-bueno" in recall and "Cumple la meta" in recall  # recall 77,5 % en el umbral óptimo
+    for etiqueta in ("alertas que son reales", "prioriza el Recall", "falsos negativos"):
+        tarjeta = next(m.value for m in at.markdown if etiqueta in m.value)
+        assert "kpi-neutro" in tarjeta
+
+
+def test_dashboard_jefe_tiene_tres_graficos_y_un_solo_control():
+    at = _abrir_jefe()
+    _sin_errores(at)
+    graficos = at.get("plotly_chart")
+    assert len(graficos) == 3
+    # «Menos es más»: sin filtros múltiples; el único control propio de la vista es Por mes / Por semana.
+    assert not at.multiselect and not at.selectbox
+    controles = [r for r in at.radio if r.key != "nav_jefe"]
+    assert [r.options for r in controles] == [["Por mes", "Por semana"]]
+
+
+def test_selector_por_semana_recalcula_la_evolucion():
+    at = _abrir_jefe()
+    at.radio(key="periodo_evolucion").set_value("Por semana").run()
+    _sin_errores(at)
+    assert len(at.get("plotly_chart")) == 3
+    assert any("semana" in m.value for m in at.markdown if "class='cs'" in m.value)
 
 
 @pytest.mark.parametrize("vista", VISTAS_TPA)
