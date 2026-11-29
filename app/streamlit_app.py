@@ -25,8 +25,9 @@ from sklearn.metrics import (
 
 from src.data_prep import COLUMNAS_ENTRADA, GRUPOS_ICD9, agrupar_icd9, leer_csv
 from src.predict import (
-    ETIQUETAS_VARIABLES, ArtefactosNoEncontrados, cargar_artefactos, explicar_prediccion,
-    importancia_global, predecir_individual, predecir_lote,
+    COLUMNA_ID_ANONIMO, ETIQUETAS_VARIABLES, ArtefactosNoEncontrados, cargar_artefactos,
+    columnas_identificadoras, explicar_prediccion, importancia_global, predecir_individual,
+    predecir_lote,
 )
 
 DIR_MODELOS = RAIZ / "models"
@@ -439,6 +440,8 @@ def vista_lotes() -> None:
         "Probar con 50 pacientes de ejemplo", help="Carga un archivo de muestra para ver cómo funciona.")
     with c2.expander("Columnas requeridas"):
         st.code(", ".join(COLUMNAS_ENTRADA))
+        st.caption("Si el archivo trae patient_nbr o encounter_id, se excluyen de los resultados "
+                   "y cada fila recibe un índice anónimo (Paciente_001 = primera fila).")
         if RUTA_EJEMPLO.exists():
             st.download_button("Descargar CSV de ejemplo", RUTA_EJEMPLO.read_bytes(),
                                file_name="ejemplo_lote.csv", mime="text/csv")
@@ -447,7 +450,8 @@ def vista_lotes() -> None:
 
     try:
         df = leer_csv(archivo if archivo is not None else RUTA_EJEMPLO)
-        res = predecir_lote(df)
+        excluidas = columnas_identificadoras(df)
+        res = predecir_lote(df)  # devuelve los resultados ya anonimizados (RNF-03)
     except ValueError as e:
         st.error(str(e))
         return
@@ -473,13 +477,18 @@ def vista_lotes() -> None:
         st.warning(f"{n_obs} pacientes con alta por fallecimiento/hospicio no pueden ser readmitidos; "
                    "ignore su predicción.")
 
+    if excluidas:
+        st.info(f"Anonimización (RNF-03): se excluyeron {', '.join(excluidas)} de la tabla y de la descarga. "
+                "Cada fila se identifica con un índice anónimo: Paciente_001 es la primera fila del archivo.")
+
     orden = res.sort_values("probabilidad_readmision", ascending=False)
-    destacadas = ["probabilidad_readmision", "riesgo", "alerta", "observacion"]
+    destacadas = [COLUMNA_ID_ANONIMO, "probabilidad_readmision", "riesgo", "alerta", "observacion"]
     st.markdown("<div style='height:1rem'></div>", unsafe_allow_html=True)
     st.dataframe(
         orden[destacadas + [c for c in orden.columns if c not in destacadas]],
         width="stretch", height=380, hide_index=True,
         column_config={
+            COLUMNA_ID_ANONIMO: "Paciente",
             "probabilidad_readmision": st.column_config.ProgressColumn(
                 "Probabilidad", min_value=0.0, max_value=1.0, format="percent"),
             "riesgo": "Riesgo", "alerta": "Alerta", "observacion": "Observación"})

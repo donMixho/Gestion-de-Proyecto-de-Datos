@@ -67,6 +67,10 @@ GRUPOS_ICD9 = {
     "Desconocido": ("Sin diagnóstico registrado", "-"),
 }
 
+# Marcas de dato ausente fuera de leer_csv: "?" (formato UCI) o texto vacío (formularios).
+# "None" NO es ausente: en A1Cresult / max_glu_serum significa "examen no realizado".
+MARCAS_FALTANTE = ["?", ""]
+
 # Columnas crudas que el modelo necesita recibir (formato del CSV original).
 COLUMNAS_ENTRADA = [
     "race", "gender", "age", "admission_type_id", "discharge_disposition_id",
@@ -160,7 +164,7 @@ def particionar_por_paciente(df: pd.DataFrame, verbose: bool = True):
 # ---------------------------------------------------------------------------
 def agrupar_icd9(codigo) -> str:
     """Agrupa un código ICD-9 en una categoría clínica amplia (Strack et al., 2014)."""
-    if pd.isna(codigo):
+    if pd.isna(codigo) or str(codigo).strip() in MARCAS_FALTANTE:
         return "Desconocido"
     s = str(codigo).strip()
     if s.startswith("250"):
@@ -198,6 +202,9 @@ def agregar_features(df: pd.DataFrame) -> pd.DataFrame:
     Transformación SIN estado (no aprende nada de los datos): es segura dentro
     del Pipeline porque no puede filtrar información de test hacia train.
     """
+    # Datos que no pasan por leer_csv (formulario, dict, CSV ajeno) pueden traer "?"
+    # o vacíos: se tratan igual que en entrenamiento (nulos). No altera los datos UCI.
+    df = df.mask(df.isin(MARCAS_FALTANTE))
     out = pd.DataFrame(index=df.index)
     for c in NUMERICAS:
         out[c] = pd.to_numeric(df[c], errors="coerce")

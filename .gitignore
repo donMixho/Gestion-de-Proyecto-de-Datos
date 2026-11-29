@@ -6,3 +6,4 @@ data/raw/
 build/
 dist/
 *.spec
+skills/

@@ -11,7 +11,7 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 
 | Modelo | ROC-AUC | PR-AUC | Recall | Precision | F2 |
 |---|---|---|---|---|---|
-| **XGBoost** (umbral 0,414) | **0,675** | **0,227** | 77,5 % | 14,6 % | **0,417** |
+| **XGBoost** (umbral 0,414) | **0,676** | **0,227** | 77,5 % | 14,7 % | **0,417** |
 | Regresión logística balanceada | 0,665 | 0,214 | 77,5 % | 14,3 % | 0,411 |
 | DummyClassifier (base) | 0,500 | 0,111 | 100 % (alerta a todos) | 11,1 % | 0,384 |
 
@@ -27,15 +27,28 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 ├── src/
 │   ├── data_prep.py         # Descarga, limpieza, partición por paciente, características
 │   ├── train.py             # Entrenamiento, umbral F2 y guardado de artefactos
-│   └── predict.py           # Inferencia individual, por lotes (CSV) y explicabilidad
+│   ├── predict.py           # Inferencia individual, por lotes (CSV) y explicabilidad
+│   └── generar_graficos_ppt.py  # 7 gráficos PNG (300 DPI) para la presentación
+├── tests/                   # Pruebas automatizadas (pytest): pipeline y app
+├── docs/guia_defensa_eft.md # Guía de defensa: finanzas, riesgos, guion y preguntas
 ├── models/                  # Artefactos generados por train.py
-├── data/                    # data/raw (dataset descargado) y ejemplo_lote.csv
+├── data/                    # data/raw (dataset), ejemplo_lote.csv y control de horas
+├── reports/graficos_ppt/    # Gráficos generados por generar_graficos_ppt.py
 ├── requirements.txt
 ├── iniciar_proyecto.bat     # Todo en uno (Windows): instala, entrena si falta y abre la app
 ├── reentrenar_modelo.bat    # Regenera modelo y métricas (Windows)
 ├── run.sh                   # Equivalente para Linux / macOS
-└── *.ipynb                  # Notebooks originales de estudio
+└── *.ipynb                  # Gestion_Proyecto_Datos (alineado con src/) y notebook didáctico
 ```
+
+## Pruebas y gráficos
+
+```bash
+python -m pytest                     # pipeline (ICD-9, partición sin fuga, predicción) y app
+python src/generar_graficos_ppt.py   # gráficos de la presentación en reports/graficos_ppt/
+```
+
+Ambos verifican sus cifras contra `models/metrics_report.json`.
 
 ## Instalación y ejecución paso a paso
 

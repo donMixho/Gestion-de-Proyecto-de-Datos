@@ -55,6 +55,11 @@ ETIQUETAS_VARIABLES = {
 # Un riesgo "Medio" empieza a la mitad del umbral optimizado.
 FACTOR_RIESGO_MEDIO = 0.5
 
+# RNF-03 (anonimización): columnas que identifican a un paciente o una atención.
+# Nunca salen en los resultados; se reemplazan por un índice anónimo.
+COLUMNAS_IDENTIFICADORAS = ("patient_nbr", "encounter_id")
+COLUMNA_ID_ANONIMO = "id_anonimo"
+
 
 class ArtefactosNoEncontrados(FileNotFoundError):
     pass
@@ -82,6 +87,11 @@ def clasificar_riesgo(prob: float, umbral: float) -> str:
     return "Bajo"
 
 
+def columnas_identificadoras(df: pd.DataFrame) -> list[str]:
+    """Columnas de `df` que identifican pacientes o atenciones (sin importar mayúsculas ni espacios)."""
+    return [c for c in df.columns if str(c).strip().lower() in COLUMNAS_IDENTIFICADORAS]
+
+
 def validar_entrada(df: pd.DataFrame) -> None:
     faltantes = [c for c in COLUMNAS_ENTRADA if c not in df.columns]
     if faltantes:
@@ -93,8 +103,11 @@ def validar_entrada(df: pd.DataFrame) -> None:
 # ---------------------------------------------------------------------------
 def predecir_lote(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Devuelve una copia de `df` con tres columnas nuevas:
-    probabilidad_readmision, riesgo (Bajo/Medio/Alto) y alerta (1 si prob >= umbral).
+    Devuelve una copia ANONIMIZADA de `df` (RNF-03) con estas columnas nuevas:
+    id_anonimo (Paciente_001, ... en el orden de las filas de entrada), probabilidad_readmision,
+    riesgo (Bajo/Medio/Alto), alerta (1 si prob >= umbral) y observacion.
+    `patient_nbr` y `encounter_id` se eliminan: el equipo clínico vuelve al paciente con su
+    propio archivo (Paciente_007 = fila 7 del archivo cargado).
     Los pacientes fallecidos/en hospicio se marcan en `observacion`
     (no pueden ser readmitidos; el modelo no se entrenó con ellos).
     """
@@ -102,7 +115,9 @@ def predecir_lote(df: pd.DataFrame) -> pd.DataFrame:
     art = cargar_artefactos()
     prob = art["pipeline"].predict_proba(df[COLUMNAS_ENTRADA])[:, 1]
 
-    out = df.copy()
+    out = df.drop(columns=columnas_identificadoras(df) + [c for c in [COLUMNA_ID_ANONIMO] if c in df])
+    digitos = max(3, len(str(len(df))))
+    out.insert(0, COLUMNA_ID_ANONIMO, [f"Paciente_{i:0{digitos}d}" for i in range(1, len(df) + 1)])
     out["probabilidad_readmision"] = np.round(prob, 4)
     out["riesgo"] = [clasificar_riesgo(p, art["umbral"]) for p in prob]
     out["alerta"] = (prob >= art["umbral"]).astype(int)

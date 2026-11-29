@@ -7,3 +7,8 @@ xgboost==3.2.0
 joblib==1.5.3
 streamlit>=1.50
 plotly>=5.18
+matplotlib>=3.8   # gráficos de la presentación (src/generar_graficos_ppt.py) y notebooks
+
+# Desarrollo y evaluación (la app no los necesita)
+pytest>=8         # pruebas automatizadas: python -m pytest
+ipykernel>=6      # ejecutar los notebooks (*.ipynb) con este entorno
