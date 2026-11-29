@@ -17,10 +17,12 @@ if not exist "venv\Scripts\activate.bat" (
 )
 
 call "venv\Scripts\activate.bat"
+REM Python del venv por ruta completa: funciona aunque la carpeta del proyecto se haya copiado o movido.
+set "PY=%CD%\venv\Scripts\python.exe"
 
 echo Entrenando el modelo y regenerando metricas. Puede tardar un par de minutos...
 echo.
-python src/train.py
+"%PY%" src/train.py
 if errorlevel 1 (
     echo.
     echo [ERROR] El entrenamiento termino con errores. Revisa los mensajes anteriores.

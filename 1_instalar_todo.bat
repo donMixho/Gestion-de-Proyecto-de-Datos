@@ -39,9 +39,10 @@ for /f "delims=" %%v in ('python --version') do echo Usando %%v
 echo.
 
 REM ---- 2. Entorno virtual y dependencias ----
-if exist "venv\Scripts\activate.bat" (
-    echo [1/4] El entorno virtual "venv" ya existe.
-) else (
+REM Siempre se usa el Python del venv por ruta completa (no streamlit.exe ni pip.exe): si la carpeta
+REM del proyecto se copio o movio, esos .exe siguen apuntando a la carpeta original.
+set "PY=%CD%\venv\Scripts\python.exe"
+if not exist "%PY%" (
     echo [1/4] Creando entorno virtual "venv"...
     python -m venv venv
     if errorlevel 1 (
@@ -49,13 +50,29 @@ if exist "venv\Scripts\activate.bat" (
         pause
         exit /b 1
     )
+    goto venv_listo
 )
+findstr /I /C:"VIRTUAL_ENV=%CD%\venv" "venv\Scripts\activate.bat" > nul 2>&1
+if errorlevel 1 (
+    echo [1/4] El entorno "venv" fue creado en otra carpeta ^(proyecto copiado o movido^).
+    echo       Reparando sus rutas para esta carpeta...
+    python -m venv venv
+    if errorlevel 1 (
+        echo [ERROR] No se pudo reparar el entorno virtual. Borra la carpeta venv y vuelve a ejecutar.
+        pause
+        exit /b 1
+    )
+) else (
+    echo [1/4] El entorno virtual "venv" ya existe y apunta a esta carpeta.
+)
+
+:venv_listo
 call "venv\Scripts\activate.bat"
 
 echo [2/4] Actualizando pip e instalando requirements.txt. Puede tardar unos minutos...
-python -m pip install --upgrade pip
+"%PY%" -m pip install --upgrade pip
 if errorlevel 1 goto error_pip
-python -m pip install -r requirements.txt
+"%PY%" -m pip install -r requirements.txt
 if errorlevel 1 goto error_pip
 goto verificar_modelo
 
@@ -78,7 +95,7 @@ if "%FALTA_MODELO%"=="0" (
 )
 echo [3/4] No hay modelo entrenado. Descargando datos y entrenando...
 echo       Solo ocurre la primera vez y tarda un par de minutos.
-python src/train.py
+"%PY%" src/train.py
 if errorlevel 1 (
     echo.
     echo [ERROR] El entrenamiento fallo. Revisa los mensajes anteriores.
@@ -91,7 +108,7 @@ REM ---- 4. Pruebas automaticas ----
 echo.
 echo [4/4] Ejecutando las pruebas automaticas (python -m pytest)...
 echo.
-python -m pytest
+"%PY%" -m pytest
 if errorlevel 1 (
     echo.
     echo [ATENCION] La instalacion termino, pero algunas pruebas fallaron.

@@ -553,7 +553,9 @@ def obtener_repositorio(ruta_local: str | Path | None = None) -> Repositorio:
     """
     ruta = Path(ruta_local or os.environ.get("FASE2_RUTA_LOCAL") or RUTA_LOCAL_POR_DEFECTO)
     motivo = ""
-    if RUTA_CREDENCIALES.exists():
+    # FASE2_FORZAR_LOCAL=1 ignora Firestore aunque haya credenciales (las pruebas lo usan para no
+    # leer ni escribir en la base real).
+    if RUTA_CREDENCIALES.exists() and os.environ.get("FASE2_FORZAR_LOCAL") != "1":
         try:
             return RepositorioFirestore(RUTA_CREDENCIALES, ruta_respaldo=ruta)
         except ImportError:

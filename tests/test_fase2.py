@@ -37,7 +37,9 @@ def test_modo_local_se_crea_con_12_pacientes_de_demostracion(repo):
     assert {riesgo for riesgo in (p["ml"]["riesgo"] for p in pacientes)} == {"Bajo", "Medio", "Alto"}
 
 
-def test_sin_credenciales_usa_modo_local(tmp_path):
+def test_sin_credenciales_usa_modo_local(tmp_path, monkeypatch):
+    monkeypatch.setattr(fs, "RUTA_CREDENCIALES", tmp_path / "no_existe.json")
+    monkeypatch.delenv("FASE2_FORZAR_LOCAL", raising=False)
     r = obtener_repositorio(tmp_path / "otra.json")
     assert r.modo == "local" and (tmp_path / "otra.json").exists()
 
@@ -231,6 +233,7 @@ class _FirestoreCaido:
 
 
 def test_credenciales_invalidas_usan_modo_local_sin_error(tmp_path, monkeypatch, caplog):
+    monkeypatch.delenv("FASE2_FORZAR_LOCAL", raising=False)  # probar el camino de Firestore
     falsas = tmp_path / "firebase_credentials.json"
     falsas.write_text('{"type": "service_account", "project_id": "x"}', encoding="utf-8")  # incompletas
     monkeypatch.setattr(fs, "RUTA_CREDENCIALES", falsas)
@@ -242,6 +245,7 @@ def test_credenciales_invalidas_usan_modo_local_sin_error(tmp_path, monkeypatch,
 
 
 def test_firestore_que_falla_al_iniciar_no_bota_la_app(tmp_path, monkeypatch):
+    monkeypatch.delenv("FASE2_FORZAR_LOCAL", raising=False)  # probar el camino de Firestore
     monkeypatch.setattr(fs, "RUTA_CREDENCIALES", tmp_path / "firebase_credentials.json")
     fs.RUTA_CREDENCIALES.write_text("{}", encoding="utf-8")
 
@@ -304,3 +308,13 @@ def test_paciente_de_lote_con_fecha_chilena(repo):
     assert p["seguimiento"]["plazo_contacto"] == "2026-11-07T00:00"  # riesgo alto: 2 días
     p = nuevo_paciente("Lote", "3-5", "", clinico, fecha_alta="05/11/2026")
     assert p["fecha_alta"] == "2026-11-05T00:00"
+
+
+def test_las_pruebas_no_usan_firestore_real_aunque_haya_credenciales(tmp_path, monkeypatch):
+    credenciales = tmp_path / "firebase_credentials.json"
+    credenciales.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(fs, "RUTA_CREDENCIALES", credenciales)
+    llamado = []
+    monkeypatch.setattr(fs, "RepositorioFirestore", lambda *a, **k: llamado.append(1))
+    r = obtener_repositorio(tmp_path / "local.json")   # conftest.py fija FASE2_FORZAR_LOCAL=1
+    assert r.modo == "local" and not llamado

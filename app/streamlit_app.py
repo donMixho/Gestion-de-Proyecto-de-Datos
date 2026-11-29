@@ -42,7 +42,16 @@ from src.firebase_service import (
     a_fecha, ahora, calcular_kpis, clinico_para_modelo, estado_plazo, evaluar_clinico,
     normalizar_texto, nuevo_paciente, obtener_repositorio, resumen_equipo, riesgo_de,
 )
-from src.pdf_report import TIPOS as TIPOS_PDF, generar_informe_pdf, nombre_archivo
+try:
+    from src.pdf_report import TIPOS as TIPOS_PDF, generar_informe_pdf, nombre_archivo
+except ImportError as error_pdf:  # típico: se ejecutó con un Python sin fpdf2 (venv copiado de otra carpeta)
+    st.error(
+        f"No se pudo cargar el módulo de informes PDF ({error_pdf}).\n\n"
+        f"Python en uso: `{sys.executable}`.\n\n"
+        "Ejecute **1_instalar_todo.bat** (repara el entorno `venv`) y abra la app con **2_abrir_app.bat**, "
+        "o instale la dependencia con `venv\\Scripts\\python.exe -m pip install -r requirements.txt`."
+    )
+    st.stop()
 from src.predict import (
     COLUMNA_ID_ANONIMO, ETIQUETAS_VARIABLES, ArtefactosNoEncontrados, cargar_artefactos,
     columnas_identificadoras, explicar_prediccion, importancia_global, predecir_lote,
