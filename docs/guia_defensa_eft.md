@@ -206,6 +206,8 @@ El proyecto costó $3.250.000, $56.250 menos que el presupuesto con contingencia
 
 ## 3. Guion ejecutivo de 10 minutos
 
+> **Versión vigente:** [guion_presentacion_eft.md](guion_presentacion_eft.md), alineado con la PPT de 13 diapositivas. Lo que sigue es la propuesta anterior de 12.
+
 Distribución **propuesta** (≈ 2:30 por integrante): ajústenla a quién hizo qué en el proyecto. Ritmo de referencia: ≈ 130 palabras por minuto.
 
 | # | Tiempo | Integrante | Diapositiva | Recurso |
