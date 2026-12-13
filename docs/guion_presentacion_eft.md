@@ -87,11 +87,11 @@ Hablen a ritmo tranquilo. Las cifras exactas están en pantalla: cuando el texto
 
 ## 11 · Explicabilidad y MVP · Miguel · 7:15
 
-> El modelo no es una caja negra. Con los valores SHAP vemos cuánto pesa cada variable. Las hospitalizaciones previas y el destino al alta suman el 47 % del impacto, algo coherente con la práctica clínica. La aplicación tiene cuatro vistas: Inicio, con los indicadores clave; Evaluación individual, que muestra la probabilidad, el nivel de riesgo y las variables que influyeron; Predicción por lotes, que entrega una lista priorizada y anonimizada; y Métricas y auditoría. El riesgo se muestra con color, símbolo y texto, para no depender solo del color.
+> El modelo no es una caja negra. Con los valores SHAP vemos cuánto pesa cada variable. Las hospitalizaciones previas y el destino al alta suman el 47 % del impacto, algo coherente con la práctica clínica. La aplicación tiene dos roles. El Jefe Clínico carga las altas del día, revisa los indicadores, asigna pacientes y audita al equipo y al modelo. El trabajador Post-Alta ve a sus pacientes, registra el seguimiento, evalúa el riesgo con sus factores y genera el informe PDF. El riesgo se muestra con color, símbolo y texto, para no depender solo del color.
 
 **Entrega:** "Francis revisa si funciona igual para todos."
 
-> **Si hay demo en vivo:** las cuatro vistas de la diapositiva están en la rama `main`. La app de `fase2-firebase` se organiza por roles (Jefe Clínico y Trabajador Post-Alta) y no coincide con este texto. Decidan antes cuál abrir.
+> **Si hay demo en vivo:** abran la app de la rama `fase2-firebase` con `2_abrir_app.bat`. Sin credenciales de Firebase funciona en modo local con pacientes ficticios.
 
 ## 12 · Sesgos y ética · Francis · 8:05
 
@@ -107,7 +107,7 @@ Hablen a ritmo tranquilo. Las cifras exactas están en pantalla: cuando el texto
 
 ## Antes de ensayar
 
-- **Diapositiva 13:** la PPT lista "Umbral por edad" y "Variables longitudinales" dentro de la Fase 2. No están implementados, por eso el guion los presenta como pendientes.
+- **Notas de la PPT:** `src/generar_ppt_eft.py` las toma de este archivo. Si cambian un texto, ejecuten `python src/generar_ppt_eft.py`.
 - **Privacidad en la Fase 2:** la plataforma muestra nombre y RUT al equipo clínico. "Cero identificadores" se refiere a la predicción por lotes. Si preguntan: *"La predicción por lotes excluye `patient_nbr` y `encounter_id`. La plataforma de seguimiento sí muestra nombre y RUT, porque el equipo necesita saber a quién llamar; los datos incluidos para la demostración son ficticios, y antes de usar datos reales habría que cumplir la normativa de protección de datos."*
 - **Supuestos:** el costo de la llamada y del día-cama no salen de los datos. Preséntenlos siempre como supuestos.
-- **Cronometren un ensayo completo.** Si se pasan de 10 minutos, recorten primero la lista de vistas (diapositiva 11) y la de actores (diapositiva 3).
+- **Cronometren un ensayo completo.** Si se pasan de 10 minutos, recorten primero el detalle de los roles (diapositiva 11) y la de actores (diapositiva 3).

@@ -6,8 +6,8 @@ Genera evidencia/Presentacion_EFT_SCY1102.pptx (16:9, 13 diapositivas: portada +
 las de gestión, finanzas y riesgos provienen de docs/guia_defensa_eft.md (§0, §1, §2 y §6); los
 gráficos son los 7 PNG de evidencia/graficos_ppt/ (src/generar_graficos_ppt.py).
 
-Cada diapositiva de contenido muestra una insignia «Expositor: …» y trae en las notas del orador
-un guion de 40-50 segundos con las cifras exactas.
+Cada diapositiva de contenido muestra una insignia «Expositor: …». Las notas del orador se leen de
+docs/guion_presentacion_eft.md: el texto se edita allí y luego se vuelve a generar la presentación.
 
 Ejecutar desde la raíz del proyecto:
     python src/generar_ppt_eft.py
@@ -33,6 +33,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 DIR_GRAFICOS = RAIZ / "evidencia" / "graficos_ppt"
 RUTA_METRICAS = RAIZ / "models" / "metrics_report.json"
 RUTA_SALIDA = RAIZ / "evidencia" / "Presentacion_EFT_SCY1102.pptx"
+RUTA_GUION = RAIZ / "docs" / "guion_presentacion_eft.md"
 
 # --- Paleta clínica (misma estética de la app, sin saturación) ---------------
 FONDO = RGBColor(0xF8, 0xFA, 0xFC)
@@ -88,6 +89,23 @@ def cargar_cifras() -> dict:
         "logreg_auc": _num(comp["logreg"]["test"]["roc_auc"], 3),
         "logreg_f2": _num(comp["logreg"]["test"]["f2"], 3),
     }
+
+
+def cargar_guion() -> dict[int, str]:
+    """Notas del orador por diapositiva, tomadas de la tabla de turnos y las citas del guion."""
+    md = RUTA_GUION.read_text(encoding="utf-8")
+    segundos = dict(re.findall(r"^\| (\d+) \| [\d:]+ \| (\d+) \|", md, re.M))
+    notas = {}
+    for bloque in re.split(r"^## ", md, flags=re.M)[1:]:
+        cab = re.match(r"(\d+) · [^\n]*? · (\w+) · [\d:]+\n", bloque)
+        if not cab:
+            continue
+        texto = " ".join(linea[2:] for linea in bloque.splitlines()
+                         if linea.startswith("> ") and not linea.startswith("> **"))
+        entrega = re.search(r'\*\*Entrega:\*\* "([^"]+)"', bloque)
+        notas[int(cab[1])] = (f'{cab[2]}, {segundos[cab[1]]} segundos. "{texto}"'
+                              + (f' Al terminar: "{entrega[1]}"' if entrega else ""))
+    return notas
 
 
 def contar_palabras(txt: str) -> int:
@@ -258,12 +276,6 @@ def portada(prs, c):
                   relleno=FONDO)
     s.estadistica(9.05, 4.85, 3.1, "$0", "en licencias e infraestructura", color=AZUL, tam_valor=44, alto=1.55,
                   relleno=FONDO)
-    s.notas(f"""Equipo completo, 20 segundos. Rafa abre: "Buenos días. Somos Rafa, Miguel, Francis y Maicol, y
-    presentamos el Caso 5 de SCY1102: predecir qué pacientes diabéticos volverán al hospital antes de 30 días.
-    En nuestros datos, 1 de cada 9 altas termina en una readmisión temprana. Construimos un modelo XGBoost que
-    detecta el {c['recall']} de esas readmisiones y una aplicación para priorizar el seguimiento post-alta, sin
-    gastar en licencias ni infraestructura. Cada integrante presenta tres diapositivas, alternándonos."
-    Pasar de inmediato a la diapositiva 2.""")
     return s
 
 
@@ -282,12 +294,6 @@ def d02_contexto(prs, c):
         y += 1.6
     s.imagen("01_embudo_y_desbalance.png", 4.75, 1.75, 7.86)
     s.numero_pagina()
-    s.notas(f"""Rafa, 45 segundos. "Partimos de 101.766 encuentros de 130 hospitales de Estados Unidos. Excluimos
-    {c['excluidos']} altas por fallecimiento u hospicio, porque esos pacientes no pueden readmitirse, y quedaron 99.343
-    encuentros válidos de 69.990 pacientes. El {c['prevalencia']} vuelve antes de 30 días: 1 de cada 9. Cada
-    reingreso ocupa en promedio 4,4 días de cama, y muchos se evitan con un llamado a tiempo. El problema no es
-    técnico sino operativo: no se puede llamar a todos. La decisión que mejoramos es a quién llamar primero tras
-    el alta. Ojo con el desbalance: un modelo que nunca alerta acertaría 88,9 % y no serviría." """)
     return s
 
 
@@ -325,13 +331,6 @@ def d03_requerimientos(prs, c):
         s.texto(xx, 6.3, 3.15, 0.5, [[(meta, {"negrita": True, "color": TARJETA})]], tam=16,
                 alinear=PP_ALIGN.CENTER, anclaje=MSO_ANCHOR.MIDDLE)
     s.numero_pagina()
-    s.notas("""Miguel, 45 segundos. "Identificamos cinco actores: la jefatura clínica, que decide a quién
-    priorizar; el equipo post-alta, que hace las llamadas; los pacientes y sus familias; la dirección y
-    finanzas, que paga los días-cama; y el equipo de datos, que mantiene el modelo. Los requerimientos de la
-    Semana 6 se priorizaron con MoSCoW. Son Must la predicción individual RF-01, la limpieza e imputación RF-02,
-    el recall mínimo RNF-01 y la anonimización con auditoría de sesgos RNF-03. Son Should la agrupación ICD-9
-    con manejo del desbalance RF-03 y un ETL de menos de 5 minutos RNF-02, que medimos en 26 segundos. Las dos
-    metas que no se negocian: recall de al menos 75 % y cero identificadores expuestos." """)
     return s
 
 
@@ -339,7 +338,7 @@ def d04_alcance(prs, c):
     s = Lamina(prs, 4)
     s.titulo("Alcance y metodología")
     s.expositor("Francis")
-    columnas = [("Incluye (MVP)", TEAL, TEAL_SUAVE, ["XGBoost + umbral F2", "App de 4 vistas",
+    columnas = [("Incluye (MVP)", TEAL, TEAL_SUAVE, ["XGBoost + umbral F2", "App web Streamlit",
                                                      "Lotes CSV", "Auditoría de equidad"]),
                 ("Fuera de alcance", GRIS, GRIS_CLARO, ["EHR 24/7", "Producción",
                                                         "Datos chilenos"])]
@@ -368,13 +367,6 @@ def d04_alcance(prs, c):
         s.texto(8.7, yy, 3.6, 0.85, [[("✗ ", {"color": GRIS}), (nom, {"negrita": True, "color": GRIS}),
                                      (f"  {desc}", {"color": GRIS})]], tam=15, anclaje=MSO_ANCHOR.MIDDLE)
     s.numero_pagina()
-    s.notas("""Francis, 45 segundos. "El MVP incluye el modelo XGBoost con umbral optimizado por F2, una app
-    Streamlit de cuatro vistas, la predicción por lotes desde CSV y la auditoría de equidad. Queda fuera la
-    integración con la ficha electrónica en tiempo real, el despliegue productivo 24/7 y la validación con datos
-    de hospitales chilenos, que es la siguiente fase. Trabajamos con datos públicos desidentificados de la UCI,
-    un presupuesto de 115 horas-hombre y cero gasto en infraestructura. Usamos CRISP-DM para el ciclo de datos y
-    modelado, y PMBOK para controlar costo, plazo y riesgos. Descartamos Scrum porque no había un cliente
-    iterando cada sprint, y MLOps porque todavía no hay un sistema en producción que operar." """)
     return s
 
 
@@ -425,14 +417,6 @@ def d05_finanzas(prs, c):
     s.texto(MARGEN, 6.25, 12.1, 0.4, [[("Ejecutado: ", {"negrita": True}),
                                        ("$3.250.000 · holgura $56.250", {})]], tam=15, color=GRIS)
     s.numero_pagina()
-    s.notas("""Maicol, 50 segundos. "La inversión planificada fue de 115 horas-hombre a $25.000 más 15 % de
-    contingencia: $3.306.250. Ejecutamos $3.250.000, con una holgura de $56.250, y $0 en licencias,
-    infraestructura y agentes, porque todo el stack es open source y corre en local o en Colab. Comparamos tres
-    alternativas a 12 meses: A, nuestro MVP local, cuesta $3,31 millones; B, una solución cloud gestionada,
-    cuesta al menos $5,47 millones más licencias, por $180.000 mensuales de infraestructura; C, el triaje
-    manual, no cuesta nada pero no prioriza. Con un día-cama de $300.000 y llamadas de $10.000, ambos supuestos,
-    el modelo se paga si el seguimiento evita al menos el 5,2 % de las readmisiones que detecta: 1 de cada 19.
-    Ese es el número que debe medir el piloto." """)
     return s
 
 
@@ -458,14 +442,6 @@ def d06_riesgos(prs, c):
             s.texto(xx + 4.35, ry + 0.1, 1.35, 0.4, [[(estado, {"negrita": True, "color": color})]], tam=14,
                     alinear=PP_ALIGN.RIGHT)
     s.numero_pagina()
-    s.notas("""Rafa, 50 segundos. "Clasificamos los riesgos en las cuatro dimensiones que pide la pauta, con
-    probabilidad por impacto de 1 a 5. Técnicos: el desbalance, nivel 20, se mitigó con scale_pos_weight de
-    7,73 y umbral por F2; los nulos masivos, nivel 15, descartando weight, payer_code y medical_specialty e
-    imputando dentro del Pipeline. Legal: la privacidad bajo la Ley 19.628, la nueva Ley 21.719 y HIPAA en el
-    origen, nivel 15; los datos son desidentificados y la predicción por lotes no expone ningún identificador,
-    que es el RNF-03. Financieros: la desviación de 15 horas ya está cerrada, y las 9.879 falsas alarmas, nivel
-    16, se manejan subiendo el umbral según la capacidad. Ético: el sesgo etario, nivel 16, sigue abierto y es
-    objetivo del piloto." """)
     return s
 
 
@@ -483,13 +459,6 @@ def d07_control(prs, c):
         vineta("contingencia de 17 h", negrita_inicio="Respaldo: ", tam=15),
         vineta("130 h · $3.250.000", negrita_inicio="Cierre: ", tam=15)], espacio=12)
     s.numero_pagina()
-    s.notas("""Miguel, 45 segundos. "Al corte de la semana 12 la única desviación fue la limpieza, T2:
-    planificamos 40 horas y usamos 55, es decir 15 horas más, un 37,5 % sobre lo previsto. La causa fueron los
-    datos faltantes, como weight con 97 % de nulos, los pacientes repetidos y los caracteres especiales en las
-    categorías y códigos ICD-9. La acción correctiva fue que Francis apoyara a Maicol en la limpieza y cubrir las
-    horas con la contingencia de 17 horas. Perfilado, EDA, modelado y app terminaron sin desviación. Cerramos en
-    130 horas y $3.250.000, dentro del presupuesto. La lección: reservar la contingencia para la preparación de
-    datos." """)
     return s
 
 
@@ -522,13 +491,6 @@ def d08_datos(prs, c):
     s.texto(9.0, 5.27, 3.5, 0.55, [[("assert = 0", {"negrita": True, "color": TEAL})]], tam=26)
     s.texto(9.0, 5.88, 3.5, 0.4, "pacientes compartidos", tam=14, color=GRIS)
     s.numero_pagina()
-    s.notas(f"""Francis, 45 segundos. "Cuatro decisiones hacen que el resultado sea honesto. Primero, excluimos
-    {c['excluidos']} altas por fallecimiento u hospicio, porque no pueden readmitirse. Segundo, 29.353 encuentros
-    son de pacientes repetidos, así que la partición 60/20/20 se agrupa por patient_nbr con StratifiedGroupKFold:
-    {c['train']} encuentros de entrenamiento, {c['val']} de validación y {c['test']} de prueba, y un assert en el código
-    más una prueba automática verifican que no hay pacientes compartidos. Tercero, imputación, escalado y one-hot
-    viven dentro de un Pipeline que se ajusta solo con entrenamiento. Cuarto, los 715 códigos de diagnóstico se
-    agrupan en 9 categorías clínicas más Desconocido." """)
     return s
 
 
@@ -545,13 +507,6 @@ def d09_modelos(prs, c):
     for i, (v, et, color) in enumerate(stats):
         s.estadistica(MARGEN + i * (sw + 0.3), 5.45, sw, v, et, color=color, tam_valor=30, alto=1.25)
     s.numero_pagina()
-    s.notas(f"""Maicol, 50 segundos. "Comparamos tres modelos con el mismo preprocesamiento: una línea base, una
-    regresión logística balanceada y XGBoost. XGBoost gana en las tres métricas de prueba: ROC-AUC {c['roc_auc']},
-    PR-AUC {c['pr_auc']} y F2 {c['f2']}. La ventaja sobre la logística, {c['logreg_auc']} de AUC, es estrecha y lo decimos
-    tal cual; lo elegimos porque gana en todo y explica cada predicción con valores de Shapley exactos. El
-    umbral {c['umbral']} se eligió maximizando F2 en validación. Para el sobreajuste usamos profundidad 4,
-    min_child_weight 5, reg_lambda 5 y submuestreo 0,8: el ROC-AUC baja de 0,709 en entrenamiento a {c['roc_auc']} en
-    prueba, solo 3,3 puntos, medido sin fuga." """)
     return s
 
 
@@ -571,38 +526,27 @@ def d10_resultados(prs, c):
             tam=15, espacio=4)
     s.imagen("04_matriz_confusion_test.png", 4.75, 1.75, 7.86)
     s.numero_pagina()
-    s.notas(f"""Rafa, 45 segundos. "En prueba, el modelo detecta {c['tp']} de {c['readmitidos_test']} readmisiones: un
-    recall de {c['recall']}, sobre la meta de 75 %. El costo es la precisión, {c['precision']}: aproximadamente 1 de
-    cada 7 alertas es una readmisión real, con {c['fp']} falsas alarmas y {c['fn']} readmisiones no detectadas. Lo
-    aceptamos a conciencia porque los costos son asimétricos: una llamada preventiva de telemedicina cuesta
-    del orden de $10.000, mientras que un reingreso ocupa 4,4 días de cama de urgencia. Por eso optimizamos F2,
-    que pondera más el recall. Es una herramienta para priorizar llamadas, no un diagnóstico." """)
     return s
 
 
 def d11_shap(prs, c):
     s = Lamina(prs, 11)
-    s.titulo("Explicabilidad clínica (SHAP) y demo MVP", "Cada predicción se explica variable por variable")
+    s.titulo("Explicabilidad clínica (SHAP) y demo", "Cada predicción se explica variable por variable")
     s.expositor("Miguel")
     s.imagen("06_importancia_variables.png", MARGEN + 0.12, 1.75, 7.98)
     x0, w = 9.05, 3.68
     s.estadistica(x0, 1.63, w, "47,2 %", "hospitalizaciones previas + destino", color=TEAL, tam_valor=40)
     s.tarjeta(x0, 3.18, w, 2.95)
-    s.texto(x0 + 0.25, 3.33, w - 0.5, 0.4, [[("App Streamlit · 4 vistas", {"negrita": True, "color": AZUL})]],
+    s.texto(x0 + 0.25, 3.33, w - 0.5, 0.4, [[("App Streamlit · 2 roles", {"negrita": True, "color": AZUL})]],
             tam=15)
-    vistas = ["Inicio", "Evaluación individual", "Predicción por lotes", "Métricas y auditoría"]
-    for i, v in enumerate(vistas):
-        yy = 3.85 + i * 0.52
+    roles = [("Jefe Clínico", "Altas del día · KPIs · asignación · auditoría"),
+             ("Trabajador Post-Alta", "Sus pacientes · riesgo · informe PDF")]
+    for i, (rol, tareas) in enumerate(roles):
+        yy = 3.88 + i * 1.08
         s.circulo(x0 + 0.25, yy, 0.36, AZUL, str(i + 1), tam=12)
-        s.texto(x0 + 0.75, yy + 0.04, w - 1.0, 0.35, v, tam=15)
+        s.texto(x0 + 0.75, yy + 0.04, w - 1.0, 0.3, [[(rol, {"negrita": True})]], tam=15)
+        s.texto(x0 + 0.75, yy + 0.37, w - 0.95, 0.55, tareas, tam=13, color=GRIS)
     s.numero_pagina()
-    s.notas("""Miguel, 45 segundos. "El modelo no es una caja negra. Con valores de Shapley exactos de XGBoost,
-    las hospitalizaciones previas aportan 28,6 % del impacto y el destino al alta 18,6 %: juntas, 47,2 %, algo
-    coherente con la práctica clínica. Luego vienen el grupo de diagnóstico, el número de diagnósticos y la
-    insulina. La app Streamlit tiene cuatro vistas: Inicio con los indicadores clave; Evaluación individual,
-    que entrega la probabilidad, el nivel de riesgo y las variables que más influyeron; Predicción por lotes
-    desde un CSV con lista priorizada y descarga anonimizada; y Métricas y auditoría. Cada campo trae una ayuda
-    breve, y el riesgo se comunica con color, símbolo y texto, para no depender solo del color." """)
     return s
 
 
@@ -618,13 +562,6 @@ def d12_sesgos(prs, c):
                                              ("reingresos fuera de la red no se ven", {})]], tam=14)
     s.imagen("07_auditoria_equidad.png", 4.75, 1.75, 7.86)
     s.numero_pagina()
-    s.notas("""Francis, 45 segundos. "Auditamos el recall por grupo. Por raza el modelo es parejo: la brecha entre
-    grupos con muestra suficiente es de solo 2,0 puntos. Por edad encontramos una brecha de 26,0 puntos: entre
-    20 y 29 años el recall es 89,1 %, pero entre 30 y 59 años queda bajo la meta, con 63,1, 70,4 y 71,8 %. Estos
-    grupos tienen menos readmisiones en los datos, lo que apunta a una subrepresentación muestral. Además hay
-    un sesgo de supervivencia: excluimos a fallecidos y el dataset no registra reingresos en hospitales fuera
-    de la red. No lo escondemos: es el riesgo ético E1, abierto, y proponemos monitorearlo y recalibrar por
-    edad en el piloto." """)
     return s
 
 
@@ -633,11 +570,11 @@ def d13_cierre(prs, c):
     s.titulo("Conclusiones y Fase 2")
     s.expositor("Maicol")
     columnas = [
-        ("Cumplimos", TEAL, TEAL_SUAVE, [f"Recall {c['recall']} ≥ 75 %", "$3,25 M, dentro del plan",
-                                          "0 identificadores expuestos"]),
+        ("Cumplimos", TEAL, TEAL_SUAVE, [f"Recall {c['recall']} ≥ 75 %", "$3,25 M, en plan",
+                                          "Lotes sin identificadores"]),
         ("Aprendimos", AZUL, GRIS_CLARO, ["Contingencia para datos", "Comunicar precisión", "Sesgo etario pendiente"]),
-        ("Fase 2", AMBAR, AMBAR_SUAVE, ["Umbral por edad", "Variables longitudinales",
-                                        "Roles Jefe y Post-Alta", "Firebase + PDF"]),
+        ("Fase 2", AMBAR, AMBAR_SUAVE, ["Roles Jefe y Post-Alta", "Firebase + PDF",
+                                        "Pendiente: umbral por edad", "Pendiente: historial"]),
     ]
     w = (ANCHO - 2 * MARGEN - 2 * 0.3) / 3
     for i, (cab, color, relleno, items) in enumerate(columnas):
@@ -648,21 +585,15 @@ def d13_cierre(prs, c):
                 anclaje=MSO_ANCHOR.MIDDLE)
         for j, item in enumerate(items):
             yy = 2.45 + j * 0.78
-            s.circulo(xx + 0.3, yy + 0.04, 0.3, color, "✓" if i < 2 else str(j + 1), tam=11)
+            pendiente = item.startswith("Pendiente")
+            s.circulo(xx + 0.3, yy + 0.04, 0.3, color if pendiente or i < 2 else TEAL,
+                      "…" if pendiente else "✓", tam=11)
             s.texto(xx + 0.8, yy, w - 1.1, 0.45, item, tam=16)
     s.tarjeta(MARGEN, 6.0, ANCHO - 2 * MARGEN, 0.75, relleno=TEAL, borde=None, radio=0.3)
     s.texto(MARGEN, 6.0, ANCHO - 2 * MARGEN, 0.75, [[("Piloto controlado de 3 meses",
                                                      {"negrita": True, "color": TARJETA})]], tam=18,
             alinear=PP_ALIGN.CENTER, anclaje=MSO_ANCHOR.MIDDLE)
     s.numero_pagina()
-    s.notas(f"""Maicol, 50 segundos. "Cumplimos el plan: el modelo detecta el {c['recall']} de las readmisiones
-    tempranas, sobre la meta de 75 %; cerramos en $3,25 millones, dentro del presupuesto; y la app no expone
-    ningún identificador. Aprendimos a reservar la contingencia para la preparación de datos y a comunicar
-    con honestidad la precisión baja y el sesgo etario. La Fase 2 ya está en desarrollo: umbrales calibrados
-    por edad, variables longitudinales del historial del paciente y una plataforma operativa con roles de
-    Jefe clínico y trabajador Post-Alta, persistencia en Firebase e informes PDF por paciente. Recomendamos
-    un piloto controlado de 3 meses con datos locales para medir la efectividad real del seguimiento. Gracias;
-    quedamos atentos a sus preguntas." """)
     return s
 
 
@@ -679,6 +610,9 @@ def generar(ruta_salida: Path = RUTA_SALIDA) -> Path:
     prs.core_properties.title = "Predicción de readmisión hospitalaria temprana · EFT SCY1102"
     prs.core_properties.author = "Rafa (Leandro), Miguel, Francis y Maicol"
     laminas = [f(prs, cifras) for f in DIAPOSITIVAS]
+    guion = cargar_guion()
+    for lam in laminas:
+        lam.notas(guion.get(lam.numero, ""))
 
     # Verificaciones de la pauta
     assert len(prs.slides) == TOTAL, len(prs.slides)
@@ -691,6 +625,8 @@ def generar(ruta_salida: Path = RUTA_SALIDA) -> Path:
         print(f"  {lam.numero:>2}. {quien:<8} {lam.palabras:>2} palabras visibles · notas {len(notas.split())} palabras")
         if not notas.strip():
             errores.append(f"diapositiva {lam.numero} sin notas del orador")
+        elif lam.numero in ASIGNACION and not notas.startswith(f"{quien},"):
+            errores.append(f"diapositiva {lam.numero}: el guion no coincide con el expositor {quien}")
         if lam.palabras > MAX_PALABRAS:
             errores.append(f"diapositiva {lam.numero}: {lam.palabras} palabras visibles (máx. {MAX_PALABRAS})")
     if errores:
