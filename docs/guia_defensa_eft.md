@@ -357,7 +357,7 @@ Como apoyo, sí; como reemplazo, no. La app explica qué variables pesaron en ca
 Los datos vienen desidentificados de origen. El identificador de paciente solo se usa para separar los conjuntos y no es variable del modelo. Todo se procesa localmente. Además, la predicción por lotes cumple el requerimiento RNF-03: si el archivo trae `patient_nbr` o `encounter_id`, esas columnas se excluyen de la tabla y de la descarga, y cada fila recibe un índice anónimo (`Paciente_001`, …). Para un piloto real aplican la Ley 19.628, la Ley 20.584 sobre la ficha clínica y la nueva Ley 21.719.
 
 **Si se ocultan los identificadores, ¿cómo sabe el equipo a quién llamar?**
-El índice sigue el orden del archivo cargado: `Paciente_007` es la fila 7. El hospital, que ya tiene ese archivo, cruza la lista priorizada con sus propios registros. Así la herramienta nunca muestra ni exporta identificadores.
+La tabla y la descarga de resultados del lote no muestran `patient_nbr`, `encounter_id`, nombre ni RUT: cada fila recibe un índice anónimo según el orden del archivo (`Paciente_007` es la fila 7). Al registrar las altas en seguimiento, la app sí guarda el nombre, el RUT y el teléfono que traiga el CSV, y los muestra a la jefatura y al trabajador asignado; también aparecen en el reporte de seguimiento y en el informe PDF. Los datos de demostración son ficticios. Antes de usar datos reales habría que cumplir la normativa de protección de datos.
 
 **¿Cómo saben que la app funciona?**
 Hay 61 pruebas automáticas (`python -m pytest`). Cubren la agrupación ICD-9, la partición sin pacientes compartidos, las predicciones con datos faltantes ("?" y "None"), la anonimización de lotes (RNF-03), la coherencia con el reporte oficial y la carga de cada vista de la app.
