@@ -13,7 +13,7 @@ Esta guía reúne lo que el equipo necesita para la defensa: las cifras oficiale
 | Sesgos | 10 % | §2.4 riesgos éticos (E1 sesgo etario, E4 raza) · §3 diapositiva 9 · §4.4 | Gráfico 07 · app → Métricas y Auditoría · notebook §10 · `auditoria_equidad` en `metrics_report.json` |
 | Finanzas | 10 % | §1 evaluación financiera completa (1.1-1.5) · §3 diapositiva 10 · §4.1 | Gráfico 02 · `data/control_horas_semana12.json` |
 | Riesgos | 10 % | §2 matriz en 4 dimensiones (técnicos, legales, financieros, éticos) · §3 diapositiva 11 | L1 implementado como RNF-03 · pruebas de fuga y datos faltantes |
-| Requerimientos | 15 % | §6 requerimientos RF-01 a RF-03 y RNF-01 a RNF-03, con su evidencia | `tests/` (61 pruebas) · app con 4 vistas |
+| Requerimientos | 15 % | §6 requerimientos RF-01 a RF-03 y RNF-01 a RNF-03, con su evidencia | `tests/` (109 pruebas) · app con 4 vistas |
 | Alcance / Metodología | 15 % | §0 cifras oficiales · §3 diapositivas 2-4 (objetivo, datos, prevención de fuga) | `Gestion_Proyecto_Datos.ipynb` · `src/` · README |
 | Defensa Técnica | 20 % | §4.2 y §4.3 (datos y modelo) · §3 diapositivas 5-8 · Anexo | Notebook · gráficos 03-06 · `python -m pytest` |
 | Defensa Integral | 20 % | §3 guion completo (4 integrantes, 10 min) · §4 preguntas cruzadas · §0 errores a evitar · §5 pendientes | Ensayo cronometrado del guion |
@@ -39,7 +39,7 @@ Esta guía reúne lo que el equipo necesita para la defensa: las cifras oficiale
 | Equidad | Brecha de recall por raza **2,0 pts**; por edad **26,0 pts** (20-29 años: 89,1 % vs. 30-39 años: 63,1 %) | `auditoria_equidad` |
 | Gestión | Plan 115 HH + 15 % de contingencia (17,25 HH); real 130 HH; desviación +15 HH en Limpieza | `data/control_horas_semana12.json` |
 | Privacidad (RNF-03) | 0 identificadores (`patient_nbr`, `encounter_id`) en la tabla y en la descarga de lotes | `src/predict.py` + `tests/` |
-| Calidad de software | 61 pruebas automatizadas (`python -m pytest`), 100 % aprobadas | `tests/` |
+| Calidad de software | 109 pruebas automatizadas (`python -m pytest`), 100 % aprobadas | `tests/` |
 
 **Errores que no deben cometerse en la defensa**
 
@@ -92,7 +92,7 @@ Esta guía reúne lo que el equipo necesita para la defensa: las cifras oficiale
 | **Costo año 1 (sin llamadas)** | **$3.306.250** | **≥ $5.466.250 + licencias** | **$0** |
 | Llamadas por cada 1.000 altas | 587 (solo alertas) | 587 (mismo modelo) | 0 (no hacer nada) o 1.000 (llamar a todos) |
 | Readmisiones alcanzables por cada 1.000 altas | 86 de 111 | 86 de 111 | 0 o 111 |
-| Ventajas | Costo mínimo, datos sin salir del equipo, reproducible | Escala, disponibilidad 24/7, soporte | Sin inversión ni cambio de procesos |
+| Ventajas | Costo mínimo, datos sin salir del equipo en modo local, reproducible | Escala, disponibilidad 24/7, soporte | Sin inversión ni cambio de procesos |
 | Desventajas | Sin alta disponibilidad; depende del equipo | Costo recurrente, datos clínicos en un tercero | Sin priorización: o no se interviene, o se satura al equipo |
 
 **Recomendación:** A para el piloto. Pasar a B solo si el volumen o la exigencia de disponibilidad lo justifican: cuesta al menos $2.160.000 más al año y obliga a un convenio de tratamiento de datos clínicos con el proveedor.
@@ -178,7 +178,7 @@ El proyecto costó $3.250.000, $56.250 menos que el presupuesto con contingencia
 
 | ID | Riesgo | P | I | Nivel | Mitigación concreta | Estado |
 |---|---|---|---|---|---|---|
-| L1 | **Privacidad de datos sensibles de salud**: Ley 19.628 (los estados de salud son datos sensibles), Ley 20.584 (reserva de la ficha clínica), Ley 21.719 de protección de datos personales (vigencia desde el 1 de diciembre de 2026; confirmar en bcn.cl) y HIPAA en el origen | 3 | 5 | **15 Alto** | Dataset desidentificado de origen; `patient_nbr` se usa **solo** para agrupar la partición y no es variable del modelo; procesamiento local, sin envío a terceros. **RNF-03:** la predicción por lotes excluye `patient_nbr` y `encounter_id` (sin importar mayúsculas o espacios) y los reemplaza por un índice anónimo (`Paciente_001`, …) en la tabla de la app y en el CSV descargable: 0 identificadores expuestos, verificado por 5 pruebas automáticas. El equipo clínico vuelve al paciente con su propio archivo (`Paciente_007` = fila 7) | **Mitigado / Implementado (RNF-03)** |
+| L1 | **Privacidad de datos sensibles de salud**: Ley 19.628 (los estados de salud son datos sensibles), Ley 20.584 (reserva de la ficha clínica), Ley 21.719 de protección de datos personales (vigencia desde el 1 de diciembre de 2026; confirmar en bcn.cl) y HIPAA en el origen | 3 | 5 | **15 Alto** | Dataset desidentificado de origen; `patient_nbr` se usa **solo** para agrupar la partición y no es variable del modelo; el modelo se ejecuta localmente; con Firebase conectado, los registros de seguimiento (incluidos nombre, RUT y teléfono) se guardan en Firestore, un tercero. **RNF-03:** la predicción por lotes excluye `patient_nbr` y `encounter_id` (sin importar mayúsculas o espacios) y los reemplaza por un índice anónimo (`Paciente_001`, …) en la tabla de la app y en el CSV descargable: 0 identificadores expuestos, verificado por 5 pruebas automáticas. El equipo clínico vuelve al paciente con su propio archivo (`Paciente_007` = fila 7) | **Mitigado / Implementado (RNF-03)** |
 | L2 | **Responsabilidad clínica**: que la herramienta se use como diagnóstico | 2 | 5 | 10 Medio | La app declara "apoyo a la decisión, no reemplaza el juicio médico"; la decisión final es del clínico; validación institucional antes de cualquier uso real | Mitigado |
 | L3 | **Licencia del dataset** | 1 | 2 | 2 Bajo | Dataset UCI bajo CC BY 4.0: citar a Strack et al. (2014) en informe y presentación | Mitigado |
 
@@ -271,7 +271,7 @@ Distribución **propuesta** (≈ 2:30 por integrante): ajústenla a quién hizo 
 
 **12 · Cierre (Francisco, 45 s)**
 *Mensaje:* recomendamos un piloto controlado.
-*Guion:* "Entregamos un modelo que detecta el 77,5 % de las readmisiones tempranas, una app probada con 61 pruebas automáticas y un análisis honesto de sus límites. Recomendamos un piloto de 3 meses con datos locales para medir la efectividad del seguimiento, ajustar el umbral a la capacidad real y corregir la brecha por edad. Gracias; quedamos atentos a sus preguntas."
+*Guion:* "Entregamos un modelo que detecta el 77,5 % de las readmisiones tempranas, una app probada con 109 pruebas automáticas y un análisis honesto de sus límites. Recomendamos un piloto de 3 meses con datos locales para medir la efectividad del seguimiento, ajustar el umbral a la capacidad real y corregir la brecha por edad. Gracias; quedamos atentos a sus preguntas."
 
 ---
 
@@ -354,13 +354,13 @@ Es una pregunta válida. Auditamos su efecto: la brecha de recall por raza es de
 Como apoyo, sí; como reemplazo, no. La app explica qué variables pesaron en cada paciente y declara que no sustituye el juicio clínico. La decisión de llamar o no siempre es del equipo de salud.
 
 **¿Qué pasa con la privacidad de los pacientes?**
-Los datos vienen desidentificados de origen. El identificador de paciente solo se usa para separar los conjuntos y no es variable del modelo. Todo se procesa localmente. Además, la predicción por lotes cumple el requerimiento RNF-03: si el archivo trae `patient_nbr` o `encounter_id`, esas columnas se excluyen de la tabla y de la descarga, y cada fila recibe un índice anónimo (`Paciente_001`, …). Para un piloto real aplican la Ley 19.628, la Ley 20.584 sobre la ficha clínica y la nueva Ley 21.719.
+Los datos vienen desidentificados de origen. El identificador de paciente solo se usa para separar los conjuntos y no es variable del modelo. El modelo se ejecuta localmente. Sin credenciales de Firebase, los registros de seguimiento quedan en un archivo local; con Firebase conectado, se guardan en Firestore, un servicio externo. Además, la predicción por lotes cumple el requerimiento RNF-03: si el archivo trae `patient_nbr` o `encounter_id`, esas columnas se excluyen de la tabla y de la descarga, y cada fila recibe un índice anónimo (`Paciente_001`, …). Para un piloto real aplican la Ley 19.628, la Ley 20.584 sobre la ficha clínica y la nueva Ley 21.719.
 
 **Si se ocultan los identificadores, ¿cómo sabe el equipo a quién llamar?**
 La tabla y la descarga de resultados del lote no muestran `patient_nbr`, `encounter_id`, nombre ni RUT: cada fila recibe un índice anónimo según el orden del archivo (`Paciente_007` es la fila 7). Al registrar las altas en seguimiento, la app sí guarda el nombre, el RUT y el teléfono que traiga el CSV, y los muestra a la jefatura y al trabajador asignado; también aparecen en el reporte de seguimiento y en el informe PDF. Los datos de demostración son ficticios. Antes de usar datos reales habría que cumplir la normativa de protección de datos.
 
 **¿Cómo saben que la app funciona?**
-Hay 61 pruebas automáticas (`python -m pytest`). Cubren la agrupación ICD-9, la partición sin pacientes compartidos, las predicciones con datos faltantes ("?" y "None"), la anonimización de lotes (RNF-03), la coherencia con el reporte oficial y la carga de cada vista de la app.
+Hay 109 pruebas automáticas (`python -m pytest`). Cubren la agrupación ICD-9, la partición sin pacientes compartidos, las predicciones con datos faltantes ("?" y "None"), la anonimización de lotes (RNF-03), la coherencia con el reporte oficial y la carga de cada vista de la app.
 
 **¿Cómo se usaría en el hospital?**
 Cada día el Jefe Clínico carga el CSV de altas en "Asignación de Pacientes", revisa los riesgos, registra las altas en seguimiento y las asigna al equipo, a mano o automáticamente (primero las de mayor riesgo, a quien tenga menos carga). Cada trabajador Post-Alta ve sus pacientes ordenados por urgencia, con un plazo de contacto de 2 días si el riesgo es Alto, 3 si es Medio y 7 si es Bajo. En la ficha registra la llamada y si hubo reingreso; en un piloto, esos datos permitirían medir la efectividad.
@@ -431,7 +431,7 @@ Códigos oficiales del documento de requerimientos de la Semana 6. Las pruebas c
 
 ```bash
 python -m src.train                  # entrena y regenera models/ (≈ 1 minuto)
-python -m pytest                     # 61 pruebas automatizadas
+python -m pytest                     # 109 pruebas automatizadas
 python src/generar_graficos_ppt.py   # 7 gráficos PNG 300 DPI en evidencia/graficos_ppt/
 streamlit run app/streamlit_app.py   # app web (http://localhost:8501)
 ```
