@@ -363,7 +363,7 @@ El índice sigue el orden del archivo cargado: `Paciente_007` es la fila 7. El h
 Hay 61 pruebas automáticas (`python -m pytest`). Cubren la agrupación ICD-9, la partición sin pacientes compartidos, las predicciones con datos faltantes ("?" y "None"), la anonimización de lotes (RNF-03), la coherencia con el reporte oficial y la carga de cada vista de la app.
 
 **¿Cómo se usaría en el hospital?**
-Cada día se cargan las altas en "Predicción por Lotes"; el equipo de telemedicina recibe la lista ordenada por riesgo y llama primero a los casos de riesgo Alto. En el piloto se registra a quién se llamó y quién se readmitió, para medir la efectividad.
+Cada día el Jefe Clínico carga el CSV de altas en "Asignación de Pacientes", revisa los riesgos, registra las altas en seguimiento y las asigna al equipo, a mano o automáticamente (primero las de mayor riesgo, a quien tenga menos carga). Cada trabajador Post-Alta ve sus pacientes ordenados por urgencia, con un plazo de contacto de 2 días si el riesgo es Alto, 3 si es Medio y 7 si es Bajo. En la ficha registra la llamada y si hubo reingreso; en un piloto, esos datos permitirían medir la efectividad.
 
 ### 4.5 Evidencia experimental: techo predictivo del dataset y comparación de algoritmos
 
