@@ -2,7 +2,7 @@
 Inferencia: predicción individual y por lotes (CSV) con el pipeline entrenado.
 
 Uso desde terminal:
-    python -m src.predict data/ejemplo_lote.csv resultados.csv
+    python -m src.predict data/ejemplos/ejemplo_lote.csv resultados.csv
 
 Uso desde Python:
     from src.predict import predecir_individual, predecir_lote, explicar_prediccion

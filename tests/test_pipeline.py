@@ -25,7 +25,7 @@ from src.predict import (
 )
 
 RAIZ = Path(__file__).resolve().parent.parent
-RUTA_EJEMPLO = RAIZ / "data" / "ejemplo_lote.csv"
+RUTA_EJEMPLO = RAIZ / "data" / "ejemplos" / "ejemplo_lote.csv"
 RIESGOS = {"Bajo", "Medio", "Alto"}
 
 

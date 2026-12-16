@@ -22,27 +22,38 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 
 ```
 .
-├── .streamlit/config.toml   # Tema claro de la app
-├── app/streamlit_app.py     # Interfaz web (4 vistas en panel lateral)
-├── src/
-│   ├── data_prep.py         # Descarga, limpieza, partición por paciente, características
-│   ├── train.py             # Entrenamiento, umbral F2 y guardado de artefactos
-│   ├── predict.py           # Inferencia individual, por lotes (CSV) y explicabilidad
-│   └── generar_graficos_ppt.py  # 7 gráficos PNG (300 DPI) para la presentación
-├── tests/                   # Pruebas automatizadas (pytest): pipeline y app
-├── docs/guia_defensa_eft.md # Guía de defensa: finanzas, riesgos, guion y preguntas
-├── models/                  # Artefactos generados por train.py
-├── data/                    # data/raw (dataset), ejemplo_lote.csv y control de horas
-├── evidencia/              # Evidencia para la defensa: gráficos y presentaciones
-│   ├── graficos_ppt/        # 7 gráficos PNG generados por generar_graficos_ppt.py
-│   └── Presentacion_EFT_SCY1102.pptx  # PPT generada por src/generar_ppt_eft.py
+├── app/
+│   └── streamlit_app.py         # Interfaz web (4 vistas en panel lateral)
+├── src/                         # Código del pipeline y de la Fase 2
+│   ├── data_prep.py             # Descarga, limpieza, partición por paciente, características
+│   ├── train.py                 # Entrenamiento, umbral F2 y guardado de artefactos
+│   ├── predict.py               # Inferencia individual, por lotes (CSV) y explicabilidad
+│   ├── clinica.py               # Vocabulario clínico (códigos UCI → texto en español)
+│   ├── firebase_service.py      # Persistencia de pacientes (Firestore o copia local)
+│   ├── pdf_report.py            # Informe clínico PDF por paciente
+│   ├── generar_graficos_ppt.py  # 7 gráficos PNG (300 DPI) para la presentación
+│   └── generar_ppt_eft.py       # Presentación EFT (.pptx) a partir de los gráficos
+├── tests/                       # Pruebas automatizadas (pytest): pipeline y app
+├── models/                      # Artefactos generados por src/train.py
+├── data/
+│   ├── raw/                     # Dataset original de UCI (se descarga; no versionado)
+│   ├── ejemplos/                # CSV de ejemplo para la carga por lotes y la demo
+│   └── control_horas_semana12.json
+├── docs/                        # Guía de defensa y guion de la presentación
+├── evidencia/                   # Entregables para la defensa
+│   ├── graficos_ppt/            # 7 gráficos PNG generados por generar_graficos_ppt.py
+│   └── Presentacion_EFT_SCY1102.pptx
+├── notebooks/                   # Gestion_Proyecto_Datos (alineado con src/) y notebook didáctico
+├── .streamlit/config.toml       # Tema claro de la app
 ├── requirements.txt
-├── 1_instalar_todo.bat      # Windows: instala venv + dependencias, entrena si falta y corre pytest
-├── 2_abrir_app.bat          # Windows: abre la aplicación web
-├── 3_reentrenar_modelo.bat  # Windows: reentrena el modelo y actualiza las métricas
-├── run.sh                   # Equivalente para Linux / macOS
-└── *.ipynb                  # Gestion_Proyecto_Datos (alineado con src/) y notebook didáctico
+├── firestore.rules              # Reglas de seguridad de Firestore (opcional)
+├── 1_instalar_todo.bat          # Windows: instala venv + dependencias, entrena si falta y corre pytest
+├── 2_abrir_app.bat              # Windows: abre la aplicación web
+├── 3_reentrenar_modelo.bat      # Windows: reentrena el modelo y actualiza las métricas
+└── run.sh                       # Equivalente para Linux / macOS
 ```
+
+Archivos locales que no se versionan: `firebase_credentials.json` (credenciales de Firestore, opcional) y `data/fase2_pacientes.json` (copia local de pacientes).
 
 ## Pruebas y gráficos
 
@@ -99,7 +110,7 @@ Tema claro (`.streamlit/config.toml`) y navegación en el panel lateral con 4 vi
 1. **Inicio:** propósito del sistema, 3 indicadores clave (Recall, umbral, cohorte) y guía rápida.
 2. **Evaluación Individual:** las 6 variables de mayor impacto a la vista y el resto en un panel desplegable →
    probabilidad, nivel de riesgo con recomendación y las variables que más influyeron (valores de Shapley de XGBoost).
-3. **Predicción por Lotes:** sube un CSV (`data/ejemplo_lote.csv` sirve de plantilla o el `diabetic_data.csv` original),
+3. **Predicción por Lotes:** sube un CSV (`data/ejemplos/ejemplo_lote.csv` sirve de plantilla o el `diabetic_data.csv` original),
    resumen en 3 tarjetas, tabla priorizada y descarga de resultados.
 4. **Métricas y Auditoría:** matriz de confusión y curva Precision-Recall según el umbral, comparación con el
    `DummyClassifier`, importancia global de variables y auditoría de equidad por raza y edad. Los títulos de los
@@ -152,7 +163,7 @@ en el panel desplegable «Guía de grupos ICD-9».
 ## Uso por línea de comandos
 
 ```bash
-python -m src.predict data/ejemplo_lote.csv resultados.csv
+python -m src.predict data/ejemplos/ejemplo_lote.csv resultados.csv
 ```
 
 ```python

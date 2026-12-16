@@ -9,7 +9,7 @@ Entrenamiento del pipeline de readmisión <30 días.
 Artefactos en models/:
   model_pipeline.joblib, optimal_threshold.json, metrics_report.json,
   eval_predictions.csv (probabilidades de val/test para la app)
-Además guarda data/ejemplo_lote.csv (50 pacientes de test para probar la carga por lotes).
+Además guarda data/ejemplos/ejemplo_lote.csv (50 pacientes de test para probar la carga por lotes).
 
 Uso:  python -m src.train                  (entrena todo)
       python -m src.train --solo-equidad   (solo actualiza la auditoría de equidad, sin reentrenar)
@@ -209,8 +209,8 @@ def main() -> None:
     pd.concat(filas, ignore_index=True).to_csv(DIR_MODELOS / "eval_predictions.csv", index=False)
 
     # CSV de ejemplo para la pestaña de lotes (solo columnas de entrada).
-    DIR_DATOS.mkdir(exist_ok=True)
-    X_test.sample(50, random_state=RANDOM_STATE).to_csv(DIR_DATOS / "ejemplo_lote.csv", index=False)
+    (DIR_DATOS / "ejemplos").mkdir(parents=True, exist_ok=True)
+    X_test.sample(50, random_state=RANDOM_STATE).to_csv(DIR_DATOS / "ejemplos" / "ejemplo_lote.csv", index=False)
 
     print(f"\nArtefactos guardados en {DIR_MODELOS}")
 

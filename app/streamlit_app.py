@@ -60,7 +60,7 @@ from src.predict import (
 )
 
 DIR_MODELOS = RAIZ / "models"
-RUTA_EJEMPLO_ALTAS = RAIZ / "data" / "ejemplo_altas_diarias.csv"
+RUTA_EJEMPLO_ALTAS = RAIZ / "data" / "ejemplos" / "ejemplo_altas_diarias.csv"
 COLUMNAS_IDENTIDAD = ["nombre", "rut", "telefono", "servicio_alta", "fecha_alta"]
 
 # ---------------------------------------------------------------------------
