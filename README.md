@@ -42,8 +42,11 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 ├── docs/                        # Guía de defensa y guion de la presentación
 ├── evidencia/                   # Entregables para la defensa
 │   ├── graficos_ppt/            # 7 gráficos PNG generados por generar_graficos_ppt.py
+│   ├── pruebas/                 # Salida de terminal: pruebas automatizadas y predicción por lotes
+│   ├── capturas/                # Capturas de la app (ver nota en "Evidencias")
 │   └── Presentacion_EFT_SCY1102.pptx
 ├── notebooks/                   # Gestion_Proyecto_Datos (alineado con src/) y notebook didáctico
+├── trabajos_semestres/          # Copia entregable del trabajo del semestre (código, docs, evidencia y modelo)
 ├── .streamlit/config.toml       # Tema claro de la app
 ├── requirements.txt
 ├── firestore.rules              # Reglas de seguridad de Firestore (opcional)
@@ -54,6 +57,27 @@ Modelo de Machine Learning (XGBoost) que estima la probabilidad de que un pacien
 ```
 
 Archivos locales que no se versionan: `firebase_credentials.json` (credenciales de Firestore, opcional) y `data/fase2_pacientes.json` (copia local de pacientes).
+
+## Evidencias
+
+**Pruebas automatizadas** (`venv\Scripts\python.exe -m pytest -v`, salida completa en [`evidencia/pruebas/pytest_resultados.txt`](evidencia/pruebas/pytest_resultados.txt)):
+
+```
+======================= 109 passed in 78.40s (0:01:18) ========================
+```
+
+**Predicción por lotes** (`python -m src.predict data/ejemplos/ejemplo_lote.csv`, salida en [`evidencia/pruebas/prediccion_lote_salida.txt`](evidencia/pruebas/prediccion_lote_salida.txt)):
+
+```
+riesgo
+Alto     26
+Medio    22
+Bajo      2
+```
+
+**Capturas del dashboard:** no se pudieron generar. Chrome en modo headless solo capturó la pantalla de carga de Streamlit, sin renderizar la app. Hay que tomarlas a mano con la app abierta (`2_abrir_app.bat`) y guardarlas en `evidencia/capturas/`.
+
+**Copia del trabajo:** `trabajos_semestres/` reúne el código, pruebas, notebooks, documentos, evidencia y modelo entrenado. Es una copia: si cambias algo en la raíz, hay que replicarlo ahí.
 
 ## Pruebas y gráficos
 
