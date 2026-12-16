@@ -75,7 +75,11 @@ Medio    22
 Bajo      2
 ```
 
-**Capturas del dashboard:** no se pudieron generar. Chrome en modo headless solo capturó la pantalla de carga de Streamlit, sin renderizar la app. Hay que tomarlas a mano con la app abierta (`2_abrir_app.bat`) y guardarlas en `evidencia/capturas/`.
+**Capturas de la app** (generadas con Playwright sobre `streamlit run`, en [`evidencia/capturas/`](evidencia/capturas/)):
+
+- `01_pantalla_acceso.png`: selección de rol.
+- `02_dashboard_jefe_clinico.png`: vista de Jefatura clínica (KPIs, asignación y auditoría).
+- `03_vista_trabajador_postalta.png`: vista del Trabajador Post-Alta (pacientes asignados).
 
 **Copia del trabajo:** `trabajos_semestres/` reúne el código, pruebas, notebooks, documentos, evidencia y modelo entrenado. Es una copia: si cambias algo en la raíz, hay que replicarlo ahí.
 
