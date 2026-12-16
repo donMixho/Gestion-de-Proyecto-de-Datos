@@ -1,0 +1,13 @@
+$ python -m src.predict data/ejemplos/ejemplo_lote.csv resultados.csv
+riesgo
+Alto     26
+Medio    22
+Bajo      2
+Resultados guardados en C:/Users/rafa/AppData/Local/Temp/claude/s/039814280796/scratchpad/resultados_lote.csv
+
+$ primeras filas del resultado
+﻿id_anonimo,race,gender,age,admission_type_id,discharge_disposition_id,insulin,change,diabetesMed,diag_1,A1Cresult,max_glu_serum,time_in_hospital,num_lab_procedures,num_procedures,num_medications,number_outpatient,number_emergency,number_inpatient,number_diagnoses,probabilidad_readmision,riesgo,alerta,observacion
+Paciente_001,Caucasian,Female,[20-30),3,1,No,No,No,648.0,None,None,1,19,3,6,2,0,0,4,0.2062,Bajo,0,
+Paciente_002,Caucasian,Female,[70-80),6,1,Steady,No,Yes,428.0,None,>200,3,50,0,14,0,0,1,6,0.5733,Alto,1,
+Paciente_003,AfricanAmerican,Male,[80-90),2,1,No,No,Yes,453.0,None,None,5,42,0,8,0,0,0,6,0.3792,Medio,0,
+Paciente_004,Caucasian,Male,[50-60),3,1,No,No,Yes,211.0,None,None,4,29,1,10,0,0,0,3,0.2964,Medio,0,

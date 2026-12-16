@@ -1,0 +1,13 @@
+{
+  "descripcion": "Control de horas del proyecto al corte de la semana 12: plan vs. real por actividad.",
+  "fuente": "Registro de horas del equipo del proyecto",
+  "nota": "T3, T4 y T5 sin desviación reportada (real = plan); la única desviación registrada es T2.",
+  "contingencia_h": 17,
+  "actividades": [
+    {"codigo": "T1", "actividad": "Perfilado", "horas_plan": 15, "horas_real": 15},
+    {"codigo": "T2", "actividad": "Limpieza", "horas_plan": 40, "horas_real": 55},
+    {"codigo": "T3", "actividad": "ICD-9 / EDA", "horas_plan": 25, "horas_real": 25},
+    {"codigo": "T4", "actividad": "Modelado", "horas_plan": 20, "horas_real": 20},
+    {"codigo": "T5", "actividad": "Evaluación / App", "horas_plan": 15, "horas_real": 15}
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "modelo": "xgboost",
+  "umbral_optimo": 0.4140818417072296,
+  "criterio": "maximo F2 (beta=2) en validacion"
+}

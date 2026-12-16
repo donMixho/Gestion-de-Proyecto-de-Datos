@@ -1,0 +1,11 @@
+nombre,rut,telefono,servicio_alta,race,gender,age,admission_type_id,discharge_disposition_id,insulin,change,diabetesMed,diag_1,A1Cresult,max_glu_serum,time_in_hospital,num_lab_procedures,num_procedures,num_medications,number_outpatient,number_emergency,number_inpatient,number_diagnoses
+Norma Elizabeth Cárdenas Fuentealba,7.483.216-4,+56 9 0211 3054,Medicina Interna,Caucasian,Female,[70-80),1,3,Up,Ch,Yes,428,>8,>300,9,66,1,23,1,2,4,9
+Manuel Segundo Ortiz Barrientos,6.795.402-5,+56 9 0222 4187,Cardiología,Caucasian,Male,[80-90),1,22,Down,Ch,Yes,414,>7,None,11,61,2,25,1,1,3,9
+Claudia Marcela Figueroa Ibáñez,15.208.774-8,+56 9 0233 5291,Medicina Interna,Hispanic,Female,[50-60),1,6,Up,Ch,Yes,250.13,>8,>200,7,58,0,19,2,3,2,8
+Osvaldo Enrique Leiva Sandoval,8.916.035-9,+56 9 0244 6308,Nefrología,AfricanAmerican,Male,[60-70),1,3,Steady,Ch,Yes,403,>7,None,6,49,1,18,0,1,2,9
+Verónica del Pilar Alarcón Muñoz,12.364.590-1,+56 9 0255 7412,Neumología,Caucasian,Female,[60-70),1,1,Steady,No,Yes,486,None,None,3,40,0,11,0,0,0,6
+Cristián Alejandro Venegas Mella,16.027.483-2,+56 9 0266 8529,Cirugía,Hispanic,Male,[30-40),3,1,No,No,No,540,Norm,None,1,22,1,6,0,0,0,2
+Margarita Rosa Cisternas Poblete,5.648.927-4,+56 9 0277 9634,Medicina Interna,Caucasian,Female,[60-70),1,1,No,No,Yes,599,None,None,3,38,0,10,0,0,0,5
+Jorge Andrés Quiroz Salazar,13.871.206-0,+56 9 0288 0746,Cardiología,Caucasian,Male,[50-60),2,1,No,No,Yes,410,Norm,None,3,52,2,14,0,0,0,6
+Daniela Francisca Ulloa Henríquez,18.452.319-1,+56 9 0299 1853,Ginecología,Hispanic,Female,[30-40),3,1,No,No,No,218,Norm,None,2,18,1,7,0,0,0,2
+Arturo Benjamín Lagos Cerda,9.530.684-5,+56 9 0310 2967,Medicina Interna,Other,Male,[70-80),1,6,Up,Ch,Yes,250.6,>8,None,8,63,1,22,0,2,5,9
